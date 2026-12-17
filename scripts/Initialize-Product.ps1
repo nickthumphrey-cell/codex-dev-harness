@@ -19,7 +19,11 @@ $git = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Obje
 New-Item -ItemType Directory -Path $target | Out-Null
 Get-ChildItem -Force -LiteralPath (Join-Path $factoryRoot 'templates/product') |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $target -Recurse }
-Copy-Item -LiteralPath (Join-Path $factoryRoot '.factory/Verify.ps1') -Destination (Join-Path $target '.factory/Verify.ps1')
+foreach ($engineFile in @('Verify.ps1', 'Run-Check.ps1', 'Engine.psm1')) {
+    Copy-Item -LiteralPath (Join-Path $factoryRoot ".factory/$engineFile") -Destination (Join-Path $target ".factory/$engineFile")
+}
+New-Item -ItemType Directory -Path (Join-Path $target 'scripts') -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $factoryRoot 'scripts/Get-FactoryStatus.ps1') -Destination (Join-Path $target 'scripts/Get-FactoryStatus.ps1')
 & $git -C $target init -b main
 if ($LASTEXITCODE -ne 0) { throw "Git initialization failed. Files were left for inspection in $target" }
 Write-Output "Created product starter: $target"

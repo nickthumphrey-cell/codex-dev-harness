@@ -2,7 +2,7 @@
 
 ## Run the gate
 
-Factory scripts and tests run locally with PowerShell 7 and Git; no test package,
+Factory scripts and tests currently run on Windows with PowerShell 7 and Git; no test package,
 product framework, or model API is required. Generated products run their own
 commands from their own worktree. The factory gate proves factory behavior only.
 
@@ -81,7 +81,7 @@ The runner writes `.factory/evidence/<run-id>.json` with `RUNNING` before execut
 checks and replaces it atomically after each check. Separate stdout/stderr logs
 live under `.factory/evidence/<run-id>/`. Evidence includes timing, exit codes,
 Git commit/branch/dirty state, basic tool versions, and a fingerprint of Git-visible
-code, configuration, and runner files. Changes during a run block it. Ignored
+code, configuration, and runner files. Differences between the start and end fingerprints block it. Ignored
 files, installed dependencies, and environment contents are not content-hashed;
 current evidence is useful evidence, not a reproducibility or security guarantee.
 
@@ -126,3 +126,20 @@ readable copy, and accessibility expectations from the spec. CLI/services use
 help, examples, errors, and operational behavior. Record observed evidence and
 remaining limitations in `REVIEW.md`. See [opt-in CI](CI.md) for clean hosted runs
 and human merge controls; neither is configured by this local starter.
+
+### Windows command containment
+
+Each command wrapper waits at a startup barrier until assigned to a Windows Job
+Object with kill-on-close. Timeout, verifier interruption, worker death, and normal
+completion close the job so descendants cannot be intentionally left behind.
+A check that leaves output streams open may fail or time out; start previews
+separately. If containment cannot be established, the command blocks. Other OSes
+are not supported by this worker yet. Use native executables such as node, git,
+or pwsh -File; direct .cmd/.bat commands block because Windows batch quoting can
+silently change empty or quoted arguments. Package-manager script wrappers must
+be explicit, reviewed programs. Native arguments use .NET ArgumentList.
+
+Full output stays in log files. Reports/console include only the last16KiB per
+stream. Fingerprints describe Git-visible state at the start/end, not an immutable
+snapshot: a transient edit restored before the final capture may escape detection.
+Use an unchanged worktree during verification; this is not a tamper-proof sandbox.

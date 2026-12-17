@@ -3,27 +3,63 @@
   "checks": [
     {
       "id": "factory-regressions",
-      "profiles": ["quick", "full"],
+      "profiles": [
+        "quick",
+        "full"
+      ],
       "status": "ready",
       "command": "pwsh",
-      "args": ["-NoProfile", "-File", "tests/factory.tests.ps1"],
-      "workingDirectory": "."
+      "args": [
+        "-NoProfile",
+        "-File",
+        "tests/factory.tests.ps1"
+      ],
+      "workingDirectory": ".",
+      "timeoutSeconds": 300
     },
     {
       "id": "whitespace-unstaged",
-      "profiles": ["quick", "full"],
+      "profiles": [
+        "quick",
+        "full"
+      ],
       "status": "ready",
       "command": "git",
-      "args": ["diff", "--check"],
+      "args": [
+        "diff",
+        "--check"
+      ],
       "workingDirectory": "."
     },
     {
       "id": "whitespace-staged",
-      "profiles": ["quick", "full"],
+      "profiles": [
+        "quick",
+        "full"
+      ],
       "status": "ready",
       "command": "git",
-      "args": ["diff", "--cached", "--check"],
+      "args": [
+        "diff",
+        "--cached",
+        "--check"
+      ],
       "workingDirectory": "."
+    },
+    {
+      "profiles": [
+        "full"
+      ],
+      "workingDirectory": ".",
+      "id": "reliability-regressions",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "tests/reliability.tests.ps1"
+      ],
+      "status": "ready",
+      "timeoutSeconds": 300
     }
   ]
 }
