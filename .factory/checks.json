@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "checks": [
+    {
+      "id": "factory-regressions",
+      "profiles": ["quick", "full"],
+      "status": "ready",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "tests/factory.tests.ps1"],
+      "workingDirectory": "."
+    },
+    {
+      "id": "whitespace",
+      "profiles": ["quick", "full"],
+      "status": "ready",
+      "command": "git",
+      "args": ["diff", "--check"],
+      "workingDirectory": "."
+    }
+  ]
+}

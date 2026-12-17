@@ -1,0 +1,87 @@
+# Local software factory
+
+A reusable starter for turning different specifications into tested, reviewable
+software with Codex, Git, and PowerShell 7. Use Codex through your ChatGPT account;
+this starter makes no model API calls. The AI safety hub is the first intended
+product, not a constraint on the factory.
+
+## What is autonomous
+
+Codex coordinates one approved milestone at a time: plan, implement, run checks,
+review, fix, and repeat for up to 60 minutes. You guide material product choices,
+review the initial direction and a usable preview, and approve merges. New runs
+need user direction; the starter does not automatically consume a whole backlog.
+
+This is an executable project starter and a documented agent workflow. It is not
+a scheduler or deterministic agent supervisor. Scripts enforce check results;
+instructions govern agent behavior. They cannot guarantee quality, independently
+launch agents, enforce a wall-clock deadline, or continue local work during sleep.
+
+Parallel agents are possible in Codex. Give independent writers separate
+worktrees and branches, then integrate serially on a milestone branch and test
+the combined result. Subagents may share files unless explicitly isolated.
+See [the workflow](docs/WORKFLOW.md) for coordination and human gates.
+
+## Start a product
+
+1. Review this setup and establish its initial commit/base branch. It is currently
+   uncommitted on `chore/factory-setup`; worktrees need a committed base.
+2. Ask Codex to create a separate product repository using this starter. Example
+   PowerShell command, run from the factory (destination must not exist):
+
+   ```powershell
+   pwsh -NoProfile -File scripts/Initialize-Product.ps1 -Destination ..\ai-safety-hub
+   ```
+
+3. Open the new product folder as a Codex project. Supply your specification in
+   `SPEC.md`, including what a useful, sufficiently polished result means. Use
+   the prompt below. Codex batches essential questions, proposes the stack and
+   milestones, and waits for direction approval before implementation.
+4. The first scaffold establishes real setup/run/check commands and tests. Until
+   then, the generated verifier deliberately reports BLOCKED, not success.
+5. Review the first usable preview, then guide the next milestone. Keep products
+   in separate repositories. Existing repos should adopt files selectively.
+
+```text
+Read AGENTS.md and the supplied specification. Prepare SPEC.md, PLAN.md, and
+TESTING.md. Batch the material questions and recommend sensible technical defaults.
+Propose one first milestone with measurable acceptance criteria and a test plan.
+Wait for my approval of the direction before implementing. Then use parallel
+agents where work is independent, with a separate worktree per writer. Code,
+check, review, and fix within a 60-minute run; stop on blockers. Provide a usable
+preview and evidence. I approve merges and any continuation beyond this run.
+```
+
+For a later approved milestone, use `/goal` with the milestone, constraints, and
+completion criteria when supported. Goal/persistent features and account limits
+still apply; checkpoint files support another session.
+
+## Verify the factory
+
+Run from this directory with Git and PowerShell 7 available:
+
+```powershell
+pwsh -NoProfile -File .factory/Verify.ps1 -Profile full
+```
+
+The suite exercises initialization and verification, then checks Git whitespace.
+New files must be included in Git's diff with `git add --intent-to-add -- <files>`.
+Reports are written to ignored `.factory/evidence/`. See [testing](docs/TESTING.md)
+for regression policy, evidence rules, and the command registry format.
+
+## Files
+
+| Location | Purpose |
+| --- | --- |
+| `AGENTS.md` | Short durable instructions for factory maintenance |
+| `TASK.md` | Current milestone, results, and resume action |
+| `docs/WORKFLOW.md` | Planning, parallel integration, and review gates |
+| `docs/TESTING.md` | Test layers, regression rules, and runner contract |
+| `docs/DESIGN.md` | Codex capabilities, Fabro influence, and current limits |
+| `templates/product/` | Product spec, plan, handoff, test plan, review, agent guide |
+| `scripts/Initialize-Product.ps1` | Non-overwriting initializer; creates Git, no commit |
+| `.factory/` | Verifier and executable check registry |
+| `tests/` | Factory regression tests; no external test packages |
+
+No application, scheduler, or external service is provisioned. Product build
+and UI tests belong in each product repo.
