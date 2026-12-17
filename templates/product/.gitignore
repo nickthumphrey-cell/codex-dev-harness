@@ -1,0 +1,4 @@
+.factory/evidence/
+.env
+.env.*
+!.env.example

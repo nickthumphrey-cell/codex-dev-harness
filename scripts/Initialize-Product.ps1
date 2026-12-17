@@ -9,7 +9,13 @@ $target = [System.IO.Path]::GetFullPath($Destination, (Get-Location).Path)
 if (Test-Path -LiteralPath $target) {
     throw "Destination already exists; nothing changed: $target"
 }
-$git = (Get-Command git -CommandType Application -ErrorAction Stop).Source
+$relativeTarget = [System.IO.Path]::GetRelativePath($factoryRoot, $target)
+if ($relativeTarget -ne '..' -and
+    -not $relativeTarget.StartsWith('..' + [System.IO.Path]::DirectorySeparatorChar) -and
+    -not [System.IO.Path]::IsPathRooted($relativeTarget)) {
+    throw 'Choose a separate product location outside the factory repository.'
+}
+$git = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 New-Item -ItemType Directory -Path $target | Out-Null
 Get-ChildItem -Force -LiteralPath (Join-Path $factoryRoot 'templates/product') |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $target -Recurse }

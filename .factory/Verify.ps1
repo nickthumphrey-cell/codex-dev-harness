@@ -63,10 +63,10 @@ try {
                     [System.IO.Path]::IsPathRooted($relativePath)) {
                     throw 'Check workingDirectory must stay inside the project.'
                 }
-                $executable = (Get-Command -Name $check.command -CommandType Application -ErrorAction Stop |
-                    Select-Object -First 1).Source
                 Push-Location -LiteralPath $directory
                 $locationPushed = $true
+                $executable = (Get-Command -Name $check.command -CommandType Application -ErrorAction Stop |
+                    Select-Object -First 1).Source
                 $commandArguments = @($check.args)
                 $result.output = @(& $executable @commandArguments 2>&1 | ForEach-Object { "$_" })
                 $result.exitCode = $LASTEXITCODE

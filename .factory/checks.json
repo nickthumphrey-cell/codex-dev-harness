@@ -10,11 +10,19 @@
       "workingDirectory": "."
     },
     {
-      "id": "whitespace",
+      "id": "whitespace-unstaged",
       "profiles": ["quick", "full"],
       "status": "ready",
       "command": "git",
       "args": ["diff", "--check"],
+      "workingDirectory": "."
+    },
+    {
+      "id": "whitespace-staged",
+      "profiles": ["quick", "full"],
+      "status": "ready",
+      "command": "git",
+      "args": ["diff", "--cached", "--check"],
       "workingDirectory": "."
     }
   ]

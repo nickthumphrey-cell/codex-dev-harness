@@ -1,0 +1,30 @@
+# Product starter
+
+Product name, purpose, source locations, and stack: pending specification review.
+
+Start by supplying `SPEC.md`. Codex should propose a direction and first milestone
+in `PLAN.md` for your approval. It can then implement, test, review, and fix on a
+task branch within a 60-minute run. You approve merges and further runs.
+
+## Commands
+
+| Purpose | Command | Verified result |
+| --- | --- | --- |
+| Prerequisites and versions | Pending stack choice | Not run |
+| Setup from a clean checkout | Pending scaffold | Not run |
+| Run a local preview | Pending scaffold | Not run |
+| Quick checks | `pwsh -NoProfile -File .factory/Verify.ps1 -Profile quick` | Initially BLOCKED |
+| Full regression gate | `pwsh -NoProfile -File .factory/Verify.ps1 -Profile full` | Initially BLOCKED |
+
+`.factory/checks.json` is the command registry. Replace pending entries with
+verified executable/argument arrays when the stack is established. Read
+`TESTING.md` for each test layer. Check reports are local JSON files in ignored
+`.factory/evidence/`; summarize the evidence in `TASK.md` and `REVIEW.md`.
+
+No source, dependencies, tests, scheduler, CI, or deployment has been installed.
+Create the initial reviewed commit before making additional worktrees. Use one
+worktree per parallel writer and unique test ports/databases for each checkout.
+Do not treat a second branch name in the same folder as an isolated workspace.
+
+This starter was copied from the local software factory. Updates are explicit;
+it does not automatically pull new factory instructions into an existing product.

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "checks": [
+    {"id": "lint", "profiles": ["quick", "full"], "status": "pending"},
+    {"id": "typecheck", "profiles": ["quick", "full"], "status": "pending"},
+    {"id": "unit", "profiles": ["quick", "full"], "status": "pending"},
+    {"id": "integration", "profiles": ["full"], "status": "pending"},
+    {"id": "e2e", "profiles": ["full"], "status": "pending"},
+    {"id": "build", "profiles": ["full"], "status": "pending"}
+  ]
+}

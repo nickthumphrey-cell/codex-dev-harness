@@ -24,8 +24,8 @@ See [the workflow](docs/WORKFLOW.md) for coordination and human gates.
 
 ## Start a product
 
-1. Review this setup and establish its initial commit/base branch. It is currently
-   uncommitted on `chore/factory-setup`; worktrees need a committed base.
+1. Review this setup and ensure an approved committed base branch exists before
+   creating worktrees. `TASK.md` records the current setup branch and Git state.
 2. Ask Codex to create a separate product repository using this starter. Example
    PowerShell command, run from the factory (destination must not exist):
 

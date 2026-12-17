@@ -1,0 +1,204 @@
+#requires -Version 7.0
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$factoryRoot = Split-Path -Parent $PSScriptRoot
+$pwsh = (Get-Command pwsh -CommandType Application | Select-Object -First 1).Source
+$tempParent = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
+$testRoot = Join-Path $tempParent ('software-factory-tests-' + [guid]::NewGuid().ToString('N'))
+$product = Join-Path $testRoot 'product with spaces'
+$verifier = Join-Path $factoryRoot '.factory/Verify.ps1'
+$passed = 0
+$failed = 0
+
+function Assert-True([bool]$Condition, [string]$Message) {
+    if (-not $Condition) { throw $Message }
+}
+function Test-Case([string]$Name, [scriptblock]$Body) {
+    try {
+        & $Body
+        $script:passed++
+        Write-Output "PASS: $Name"
+    } catch {
+        $script:failed++
+        Write-Output "FAIL: $Name -- $($_.Exception.Message)"
+    }
+}
+function Set-Checks([object[]]$Checks) {
+    @{ version = 1; checks = @($Checks) } | ConvertTo-Json -Depth 10 |
+        Set-Content -LiteralPath (Join-Path $product '.factory/checks.json') -Encoding utf8NoBOM
+}
+function New-Probe([string]$Id = 'probe', [int]$ExitCode = 0) {
+    return @{
+        id = $Id; profiles = @('quick', 'full'); status = 'ready'
+        command = $pwsh; workingDirectory = '.'
+        args = @('-NoProfile', '-File', 'probe.ps1', '-Expected', $product, '-Code', "$ExitCode")
+    }
+}
+function Invoke-Gate([int]$ExpectedExit, [string]$Profile = 'full', [switch]$CopiedRunner) {
+    $scriptPath = if ($CopiedRunner) { Join-Path $product '.factory/Verify.ps1' } else { $verifier }
+    $output = @(& $pwsh -NoProfile -File $scriptPath -ProjectRoot $product -Profile $Profile 2>&1)
+    $actualExit = $LASTEXITCODE
+    Assert-True ($actualExit -eq $ExpectedExit) "Expected exit $ExpectedExit, got ${actualExit}: $($output -join ' ')"
+    $latest = Get-ChildItem -LiteralPath (Join-Path $product '.factory/evidence') -Filter '*.json' |
+        Sort-Object LastWriteTimeUtc | Select-Object -Last 1
+    Assert-True ($null -ne $latest) 'No evidence file written.'
+    return Get-Content -Raw -LiteralPath $latest.FullName | ConvertFrom-Json
+}
+
+try {
+    New-Item -ItemType Directory -Path $testRoot | Out-Null
+    Test-Case 'initializer creates an independent starter, including hidden files, with no commit' {
+        $output = @(& $pwsh -NoProfile -File (Join-Path $factoryRoot 'scripts/Initialize-Product.ps1') -Destination $product 2>&1)
+        Assert-True ($LASTEXITCODE -eq 0) ($output -join ' ')
+        foreach ($file in @('AGENTS.md', 'SPEC.md', 'PLAN.md', 'TASK.md', 'TESTING.md', 'REVIEW.md', 'README.md', '.gitignore', '.factory/checks.json', '.factory/Verify.ps1', '.git')) {
+            Assert-True (Test-Path -LiteralPath (Join-Path $product $file)) "Missing generated $file"
+        }
+        $branch = & git -C $product symbolic-ref --short HEAD
+        Assert-True ($branch -eq 'main') 'New product must start on main.'
+        $null = & git -C $product rev-parse --verify HEAD 2>&1
+        Assert-True ($LASTEXITCODE -ne 0) 'Initializer unexpectedly created a commit.'
+    }
+    Test-Case 'initializer refuses existing destinations without overwriting user content' {
+        $readme = Join-Path $product 'README.md'
+        Add-Content -LiteralPath $readme -Value 'user content to preserve'
+        $before = Get-Content -Raw -LiteralPath $readme
+        $null = & $pwsh -NoProfile -File (Join-Path $factoryRoot 'scripts/Initialize-Product.ps1') -Destination $product 2>&1
+        Assert-True ($LASTEXITCODE -ne 0) 'Existing destination was accepted.'
+        Assert-True ((Get-Content -Raw -LiteralPath $readme) -ceq $before) 'Existing content changed.'
+    }
+    Test-Case 'initializer rejects destinations nested inside the factory' {
+        # Test a copied factory so a broken guard cannot pollute the real repo.
+        # Keep the target outside its template tree to avoid recursive copying.
+        $fixtureFactory = Join-Path $testRoot 'nested-factory-fixture'
+        foreach ($directory in @('scripts', '.factory', 'templates')) {
+            New-Item -ItemType Directory -Path (Join-Path $fixtureFactory $directory) -Force | Out-Null
+        }
+        Copy-Item -LiteralPath (Join-Path $factoryRoot 'scripts/Initialize-Product.ps1') -Destination (Join-Path $fixtureFactory 'scripts')
+        Copy-Item -LiteralPath $verifier -Destination (Join-Path $fixtureFactory '.factory')
+        Copy-Item -LiteralPath (Join-Path $factoryRoot 'templates/product') -Destination (Join-Path $fixtureFactory 'templates') -Recurse
+        $nested = Join-Path $fixtureFactory 'proposed-product'
+        $null = & $pwsh -NoProfile -File (Join-Path $fixtureFactory 'scripts/Initialize-Product.ps1') -Destination $nested 2>&1
+        Assert-True ($LASTEXITCODE -ne 0) 'Nested destination accepted.'
+        Assert-True (-not (Test-Path -LiteralPath $nested)) 'Rejected destination was created.'
+    }
+    Test-Case 'copied verifier blocks unconfigured product checks' {
+        $report = Invoke-Gate 1 -CopiedRunner
+        Assert-True ($report.status -eq 'BLOCKED_OR_FAILED') 'Pending starter reported success.'
+        Assert-True (@($report.checks | Where-Object status -eq 'BLOCKED').Count -ge 6) 'Pending checks missing from evidence.'
+    }
+    @'
+param([string]$Expected, [int]$Code)
+if ((Get-Location).Path -ne $Expected) { exit 9 }
+Write-Output 'probe-output-preserved'
+exit $Code
+'@ | Set-Content -LiteralPath (Join-Path $product 'probe.ps1') -Encoding utf8NoBOM
+
+    Test-Case 'successful process preserves spaced arguments, working directory, output, and evidence' {
+        Set-Checks @((New-Probe))
+        $report = Invoke-Gate 0
+        Assert-True ($report.checks[0].exitCode -eq 0) 'Exit code missing.'
+        Assert-True ($report.checks[0].output -contains 'probe-output-preserved') 'Output missing.'
+    }
+    Test-Case 'failed child process cannot produce a passing gate' {
+        Set-Checks @((New-Probe -ExitCode 7))
+        $report = Invoke-Gate 1
+        Assert-True ($report.checks[0].status -eq 'FAIL' -and $report.checks[0].exitCode -eq 7) 'Native failure was masked.'
+    }
+    Test-Case 'pending checks block even alongside a passing command' {
+        Set-Checks @((New-Probe), @{ id = 'pending'; status = 'pending'; profiles = @('full') })
+        $report = Invoke-Gate 1
+        Assert-True (@($report.checks | Where-Object status -eq 'PASS').Count -eq 1) 'Passing check did not run.'
+    }
+    Test-Case 'missing executables are blocked rather than passed' {
+        $check = New-Probe
+        $check.command = 'software-factory-nonexistent-executable-2bcf3579'
+        Set-Checks @($check)
+        $report = Invoke-Gate 1
+        Assert-True ($report.checks[0].status -eq 'BLOCKED') 'Missing command was not blocked.'
+    }
+    Test-Case 'invalid JSON blocks configuration' {
+        Set-Content -LiteralPath (Join-Path $product '.factory/checks.json') -Value '{invalid'
+        $report = Invoke-Gate 1
+        Assert-True ($report.checks[0].id -eq 'configuration') 'Invalid JSON not classified.'
+    }
+    Test-Case 'duplicate check IDs block configuration' {
+        Set-Checks @((New-Probe), (New-Probe))
+        $report = Invoke-Gate 1
+        Assert-True ($report.checks[0].id -eq 'configuration') 'Duplicate IDs accepted.'
+    }
+    Test-Case 'not-applicable requires an explanation' {
+        Set-Checks @(@{ id = 'excluded'; profiles = @('full'); status = 'not-applicable' })
+        $report = Invoke-Gate 1
+        Assert-True ($report.checks[0].id -eq 'configuration') 'Unexplained exclusion accepted.'
+    }
+    Test-Case 'a wholly nonexecuting suite cannot pass' {
+        Set-Checks @(@{ id = 'excluded'; profiles = @('full'); status = 'not-applicable'; reason = 'Fixture has no UI.' })
+        $report = Invoke-Gate 1
+        Assert-True (@($report.checks | Where-Object id -eq 'suite').Count -eq 1) 'Empty execution gate was missed.'
+    }
+    Test-Case 'justified exclusion may coexist with a real passing check' {
+        Set-Checks @((New-Probe), @{ id = 'excluded'; profiles = @('full'); status = 'not-applicable'; reason = 'Fixture has no UI.' })
+        $report = Invoke-Gate 0
+        Assert-True ($report.checks[1].status -eq 'NOT_APPLICABLE') 'Exclusion evidence missing.'
+    }
+    Test-Case 'quick selects fast checks while full includes a slower failing check' {
+        $slow = New-Probe -Id slow -ExitCode 7
+        $slow.profiles = @('full')
+        Set-Checks @((New-Probe), $slow)
+        $quick = Invoke-Gate 0 -Profile quick
+        Assert-True ($quick.checks.Count -eq 1) 'Quick selected the wrong checks.'
+        $full = Invoke-Gate 1
+        Assert-True ($full.checks.Count -eq 2) 'Full omitted a check.'
+    }
+    Test-Case 'checks cannot be omitted from the full profile' {
+        $check = New-Probe
+        $check.profiles = @('quick')
+        Set-Checks @($check)
+        $report = Invoke-Gate 1
+        Assert-True ($report.checks[0].id -eq 'configuration') 'Quick-only entry accepted.'
+    }
+    Test-Case 'working directories outside the product are blocked' {
+        $check = New-Probe
+        $check.workingDirectory = '..'
+        Set-Checks @($check)
+        $report = Invoke-Gate 1
+        Assert-True ($report.checks[0].status -eq 'BLOCKED') 'Outside directory accepted.'
+    }
+    Test-Case 'relative executables resolve inside the configured working directory' {
+        $tools = Join-Path $product 'tools'
+        New-Item -ItemType Directory -Path $tools | Out-Null
+        "@echo off`r`necho relative-probe-ok`r`nexit /b 0`r`n" |
+            Set-Content -LiteralPath (Join-Path $tools 'relative-probe.cmd') -Encoding ascii
+        Set-Checks @(@{ id = 'relative'; profiles = @('full'); status = 'ready'; command = '.\relative-probe.cmd'; args = @(); workingDirectory = 'tools' })
+        $report = Invoke-Gate 0
+        Assert-True ($report.checks[0].output -contains 'relative-probe-ok') 'Relative executable did not run.'
+    }
+    Test-Case 'factory full gate detects whitespace defects after staging' {
+        $registry = Get-Content -Raw -LiteralPath (Join-Path $factoryRoot '.factory/checks.json') | ConvertFrom-Json
+        $stagedCheck = @($registry.checks | Where-Object { '--cached' -in $_.args })
+        Assert-True ($stagedCheck.Count -eq 1) 'Factory registry lacks a staged whitespace check.'
+        Set-Checks $stagedCheck
+        Set-Content -LiteralPath (Join-Path $product 'whitespace.txt') -Value "bad trailing spaces   `n"
+        $null = & git -C $product add -- whitespace.txt 2>&1
+        Assert-True ($LASTEXITCODE -eq 0) 'Could not stage whitespace fixture.'
+        $report = Invoke-Gate 1
+        Assert-True ($report.checks[0].status -eq 'FAIL') 'Staged whitespace defect passed.'
+    }
+    Test-Case 'evidence stays untracked in generated repositories' {
+        $ignored = & git -C $product check-ignore .factory/evidence/probe.json
+        Assert-True ($LASTEXITCODE -eq 0 -and $ignored) 'Evidence ignore rule missing.'
+    }
+} finally {
+    if (Test-Path -LiteralPath $testRoot) {
+        $resolvedTestRoot = (Resolve-Path -LiteralPath $testRoot).Path
+        $relativeCleanup = [System.IO.Path]::GetRelativePath($tempParent, $resolvedTestRoot)
+        if ([System.IO.Path]::GetDirectoryName($relativeCleanup) -ne '' -or
+            -not [System.IO.Path]::GetFileName($resolvedTestRoot).StartsWith('software-factory-tests-')) {
+            throw "Refusing cleanup outside the expected temporary directory: $resolvedTestRoot"
+        }
+        Remove-Item -LiteralPath $resolvedTestRoot -Recurse -Force
+    }
+}
+Write-Output "$passed passed; $failed failed."
+if ($failed -gt 0) { exit 1 }
+exit 0
