@@ -119,3 +119,14 @@ may overwrite product-specific commands or policy.
    affected checks and the full gate on the final integrated state; retain earlier
    failed/interrupted reports. Dependency/environment changes may require a fresh
    setup even when the Git-visible fingerprint is unchanged.
+
+Prepare handoff/review text and commit the intended changes before the final
+verification run. Any subsequent edit, staging change, or commit changes identity
+and makes prior PASS evidence stale, including edits to TASK.md. After final
+verification, use the read-only status command and keep additional run notes in
+ignored evidence. Do not edit source just to insert that report's filename.
+Windows is the supported worker OS. Commands use native executables, with up to
+20 seconds of worker startup/cleanup grace beyond the command deadline; direct
+.cmd/.bat commands block. Symlink targets, ignored files, dependencies, and transient
+edits restored before final capture are outside the content snapshot. Git submodules
+require separate verified checkouts; unresolved integration conflicts block.

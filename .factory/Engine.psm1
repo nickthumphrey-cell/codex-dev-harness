@@ -38,6 +38,7 @@ function Get-FactoryIdentity([string]$Root, [string]$EngineRoot = $PSScriptRoot)
     foreach ($relative in $paths) {
         if ($relative.StartsWith('.factory/evidence/')) { continue }
         $file = Join-Path $rootPath $relative
+        if (Test-Path -LiteralPath $file -PathType Container) { throw "Tracked directories/submodules need a separate verification checkout: $relative" }
         $hash = 'DELETED'
         if (Test-Path -LiteralPath $file -PathType Leaf) {
             $entry = Get-Item -LiteralPath $file -Force
@@ -79,7 +80,7 @@ function Test-FactoryOwner($Owner) {
 function Test-FactoryPolicy($Manifest, $Policy) {
     if ($Manifest.version -ne 1 -or $Manifest.checks -isnot [array] -or $Manifest.checks.Count -eq 0) { throw 'Expected version 1 checks with at least one entry.' }
     if ($Policy.version -ne 1 -or $Policy.requiredChecks -isnot [array] -or $Policy.requiredChecks.Count -eq 0) { throw 'Expected version 1 requirements with requiredChecks.' }
-    if ($Policy.acceptanceCriteria -isnot [array] -or $null -eq $Policy.exclusions -or $Policy.exclusions -is [array] -or $Policy.exclusions -is [string]) { throw 'Policy needs acceptanceCriteria array and exclusions object.' }
+    if ($Policy.acceptanceCriteria -isnot [array] -or ($Policy.exclusions -isnot [pscustomobject] -and $Policy.exclusions -isnot [Collections.IDictionary])) { throw 'Policy needs acceptanceCriteria array and exclusions object.' }
     $checks = @{}
     foreach ($check in $Manifest.checks) {
         if ($check.id -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' -or $checks.ContainsKey($check.id)) { throw 'Check IDs must be unique safe file names.' }

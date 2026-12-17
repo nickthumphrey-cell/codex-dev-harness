@@ -71,3 +71,14 @@ acceptance criterion to automated or manual evidence. Inspect the spec's polish
 states on supported platforms, including keyboard/focus or corresponding CLI/API
 behavior. Build success or coverage alone does not prove polish. CI and remote
 required checks remain an opt-in product decision; none is installed initially.
+
+Prepare handoff/review text and commit the intended changes before the final
+verification run. Any subsequent edit, staging change, or commit changes identity
+and makes prior PASS evidence stale, including edits to TASK.md. After final
+verification, use the read-only status command and keep additional run notes in
+ignored evidence. Do not edit source just to insert that report's filename.
+Windows is the supported worker OS. Commands use native executables, with up to
+20 seconds of worker startup/cleanup grace beyond the command deadline; direct
+.cmd/.bat commands block. Symlink targets, ignored files, dependencies, and transient
+edits restored before final capture are outside the content snapshot. Git submodules
+require separate verified checkouts; unresolved integration conflicts block.

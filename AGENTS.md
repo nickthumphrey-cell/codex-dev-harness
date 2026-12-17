@@ -14,6 +14,8 @@
 
 - `pwsh -NoProfile -File .factory/Verify.ps1 -Profile full`
 - `pwsh -NoProfile -File tests/factory.tests.ps1`
+- `pwsh -NoProfile -File tests/reliability.tests.ps1`
+- `pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1 -ProjectRoot .` (exit 0 only for a current PASS).
 - `git status --short --branch` and `git diff --check`.
 - Before whitespace checks, include new intended files with
   `git add --intent-to-add -- <files>`; contents stay unstaged.
@@ -42,3 +44,18 @@
   `TASK.md`. Keep evidence local in ignored `.factory/evidence/`.
 - Update templates when shared conventions change. Keep product assumptions out
   of the factory and preserve existing user work.
+
+## Evidence and recovery
+
+- .factory/requirements.json preserves required checks, profiles, acceptance
+  mappings, and exact exclusion reasons; policy changes need human review.
+- Windows workers bound check execution, stream separate logs, and contain
+  descendants in Job Objects. Direct batch commands block; use native executables.
+- Before final verification, finish handoffs/review and commit intended changes.
+  Later code, staging, or commit changes invalidate prior evidence. Keep additional
+  run notes in ignored evidence and inspect current status read-only.
+- Recover from interrupted work by inspecting Git, worker handoffs, evidence,
+  and service ownership. Never auto-reset edits or kill an unverified stale PID.
+- At meaningful milestone planning, have independent QA derive cases from the
+  approved spec before reading implementation, then execute them and fresh-review
+  results. Reuse approved cases for routine fixes; avoid duplicate planning rituals.

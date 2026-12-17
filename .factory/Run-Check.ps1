@@ -19,6 +19,7 @@ if ($Execute) {
     $native = [Diagnostics.Process]::Start($info)
     $copies = @($native.StandardOutput.BaseStream.CopyToAsync([Console]::OpenStandardOutput()), $native.StandardError.BaseStream.CopyToAsync([Console]::OpenStandardError()))
     $native.WaitForExit()
+    [IO.File]::WriteAllText("$RequestPath.native-exited", 'exited')
     [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]$copies)
     $code = $native.ExitCode
     $native.Dispose()
@@ -53,6 +54,8 @@ public sealed class FactoryJob : IDisposable {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr CreateJobObject(IntPtr attributes, string name);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool SetInformationJobObject(IntPtr job, int kind, IntPtr value, uint size);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr job, int kind, IntPtr value, uint size, out uint returned);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool inside);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     IntPtr handle;
     public FactoryJob() {
@@ -66,9 +69,32 @@ public sealed class FactoryJob : IDisposable {
         } catch { Dispose(); throw; } finally { Marshal.FreeHGlobal(buffer); }
     }
     public void Assign(Process process) { if (!AssignProcessToJobObject(handle, process.Handle)) throw new Win32Exception(); }
+    public void StopDescendants(int wrapperId) {
+        // The native check exited. Close descendant pipe holders, preserving the
+        // wrapper until it has drained all remaining output and its exit code.
+        int size = 8 + IntPtr.Size * 8192; var buffer = Marshal.AllocHGlobal(size);
+        try {
+            uint returned;
+            if (!QueryInformationJobObject(handle, 3, buffer, (uint)size, out returned)) throw new Win32Exception();
+            int count = Marshal.ReadInt32(buffer, 4);
+            for (int index = 0; index < count; index++) {
+                int id = checked((int)Marshal.ReadIntPtr(buffer, 8 + index * IntPtr.Size).ToInt64());
+                if (id == wrapperId) continue;
+                try {
+                    using (var child = Process.GetProcessById(id)) {
+                        bool inside;
+                        // Validate membership using a live handle, never PID alone.
+                        if (!IsProcessInJob(child.Handle, handle, out inside)) throw new Win32Exception();
+                        if (inside && !child.HasExited) child.Kill();
+                    }
+                } catch (ArgumentException) { } catch (InvalidOperationException) { }
+            }
+        } finally { Marshal.FreeHGlobal(buffer); }
+    }
     public void Dispose() { if (handle != IntPtr.Zero) { CloseHandle(handle); handle = IntPtr.Zero; } }
 }
 "@
+    if (-not (Test-FactoryOwner $request.owner)) { $result.status = 'INTERRUPTED'; throw 'Verifier exited before the check started.' }
     $job = [FactoryJob]::new()
     $request | Add-Member -NotePropertyName workerOwner -NotePropertyValue @{ pid = $PID; startedAtUtc = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o') }
     Write-FactoryJson $RequestPath $request
@@ -90,6 +116,7 @@ public sealed class FactoryJob : IDisposable {
     while (-not $process.WaitForExit(100)) {
         if (-not (Test-FactoryOwner $request.owner)) { $result.status = 'INTERRUPTED'; $result.reason = 'Verifier owner exited; command job terminated.'; break }
         if ($deadlineTimer.Elapsed.TotalSeconds -ge $request.timeoutSeconds) { $result.status = 'TIMED_OUT'; $result.reason = "Exceeded $($request.timeoutSeconds) seconds."; break }
+        if (Test-Path -LiteralPath "$RequestPath.native-exited") { $job.StopDescendants($process.Id) }
     }
     if ($result.status -eq 'RUNNING') {
         $result.exitCode = $process.ExitCode

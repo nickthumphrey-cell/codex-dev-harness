@@ -28,6 +28,7 @@ try {
     $lock = [IO.FileStream]::new((Join-Path $evidence 'verify.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     $report.startIdentity = Get-FactoryIdentity $root $PSScriptRoot
     Save-Report
+    if (@(& git -C $root ls-files --unmerged).Count) { throw 'Resolve the recorded Git integration conflict before verification.' }
     $manifest = Get-Content -Raw -LiteralPath (Join-Path $root '.factory/checks.json') | ConvertFrom-Json
     $policy = Get-Content -Raw -LiteralPath (Join-Path $root '.factory/requirements.json') | ConvertFrom-Json
     Test-FactoryPolicy $manifest $policy

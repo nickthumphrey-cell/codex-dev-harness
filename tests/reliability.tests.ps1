@@ -102,7 +102,8 @@ function Complete-Process($Handle, [int]$ExpectedExit, [int]$Seconds = 60) {
 function Get-ReportPath([string]$Root) {
     $directory = Join-Path $Root '.factory/evidence'
     if (-not (Test-Path -LiteralPath $directory)) { return $null }
-    $files = @(Get-ChildItem -LiteralPath $directory -File -Filter '*.json' | Sort-Object Name)
+    $files = @(Get-ChildItem -LiteralPath $directory -File -Filter '*.json' |
+        Where-Object Name -Match '^\d{8}T' | Sort-Object Name)
     if ($files.Count -eq 0) { return $null }
     return $files[-1].FullName
 }
@@ -134,9 +135,9 @@ function Resolve-Log([string]$Root, [string]$Path) {
     return Join-Path $Root $Path
 }
 function Register-Descendant([string]$Path) {
-    $idValue = [int](Get-Content -LiteralPath $Path -Raw)
-    $process = Get-Process -Id $idValue -ErrorAction SilentlyContinue
-    Assert-True ($null -ne $process) "Probe child $idValue was not running."
+    $identity = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    $process = Get-Process -Id $identity.pid -ErrorAction SilentlyContinue
+    Assert-True ($null -ne $process -and $process.StartTime.ToUniversalTime().Ticks -eq ([DateTime]$identity.startedAtUtc).ToUniversalTime().Ticks) 'The recorded probe process identity is not running.'
     $owned.Add([pscustomobject]@{ Process = $process; StartedAt = $process.StartTime.ToUniversalTime() })
     return $process
 }
@@ -194,14 +195,14 @@ Start-Sleep -Seconds 4
         @'
 $ErrorActionPreference = 'Stop'
 $evidence = Join-Path $PSScriptRoot '.factory/evidence'
-$PID | Set-Content -LiteralPath (Join-Path $evidence 'probe.pid')
+@{ pid=$PID; startedAtUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'probe.pid')
 $info = [Diagnostics.ProcessStartInfo]::new()
 $info.FileName = (Get-Process -Id $PID).Path
 $info.UseShellExecute = $false
 $info.CreateNoWindow = $true
 foreach ($argument in @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'descendant.ps1'))) { $info.ArgumentList.Add($argument) }
 $child = [Diagnostics.Process]::Start($info)
-$child.Id | Set-Content -LiteralPath (Join-Path $evidence 'descendant.pid')
+@{ pid=$child.Id; startedAtUtc=$child.StartTime.ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'descendant.pid')
 Write-Output 'interrupt-ready'
 Start-Sleep -Seconds 60
 '@ | Set-Content -LiteralPath (Join-Path $root 'probe.ps1')
@@ -259,15 +260,20 @@ Start-Sleep -Seconds 60
         $root = New-Fixture 'concurrent verifier'
         @'
 [IO.File]::AppendAllText((Join-Path $PSScriptRoot '.factory/evidence/invocations.txt'), 'invoked;')
-Start-Sleep -Seconds 4
+$timer = [Diagnostics.Stopwatch]::StartNew()
+while (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.factory/evidence/release'))) {
+    if ($timer.Elapsed.TotalSeconds -gt 25) { throw 'Test did not release the check.' }
+    Start-Sleep -Milliseconds 75
+}
 '@ | Set-Content -LiteralPath (Join-Path $root 'probe.ps1')
         Commit-Fixture $root
-        $first = Start-Gate $root
+        $first = Start-Gate $root -TimeoutSeconds 30
         $marker = Join-Path $root '.factory/evidence/invocations.txt'
         Assert-True (Wait-Until { Test-Path -LiteralPath $marker } 10) 'Original command did not start.'
         $originalPath = Get-ReportPath $root
         $second = Invoke-Gate $root 1
         Assert-True ($second.status -eq 'BLOCKED_OR_FAILED') 'Concurrent verifier was not blocked.'
+        'release' | Set-Content -LiteralPath (Join-Path $root '.factory/evidence/release')
         $null = Complete-Process $first 0
         $original = Get-Content -LiteralPath $originalPath -Raw | ConvertFrom-Json
         Assert-True ($original.status -eq 'PASS') 'Rejected duplicate disrupted the original run.'
@@ -335,14 +341,16 @@ $info.UseShellExecute = $false; $info.CreateNoWindow = $true
 $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
 foreach ($argument in @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'descendant.ps1'))) { $info.ArgumentList.Add($argument) }
 $child = [Diagnostics.Process]::Start($info)
-$child.Id | Set-Content -LiteralPath (Join-Path $PSScriptRoot '.factory/evidence/descendant.pid')
+@{ pid=$child.Id; startedAtUtc=$child.StartTime.ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot '.factory/evidence/descendant.pid')
 exit 0
 '@ | Set-Content -LiteralPath (Join-Path $root 'probe.ps1')
         Commit-Fixture $root
         $report = Invoke-Gate $root
         $idPath = Join-Path $root '.factory/evidence/descendant.pid'
         Assert-True (Test-Path -LiteralPath $idPath) 'Successful probe did not start a real descendant.'
-        $child = Get-Process -Id ([int](Get-Content -LiteralPath $idPath -Raw)) -ErrorAction SilentlyContinue
+        $identity = Get-Content -LiteralPath $idPath -Raw | ConvertFrom-Json
+        $child = Get-Process -Id $identity.pid -ErrorAction SilentlyContinue
+        if ($child -and $child.StartTime.ToUniversalTime().Ticks -ne ([DateTime]$identity.startedAtUtc).ToUniversalTime().Ticks) { $child = $null }
         if ($child) { $owned.Add([pscustomobject]@{ Process = $child; StartedAt = $child.StartTime.ToUniversalTime() }) }
         Assert-True ($null -eq $child -or $child.HasExited) 'Successful command left a detached child process running.'
         Assert-True ($report.status -eq 'PASS') 'Successful contained command did not pass.'
@@ -387,6 +395,7 @@ exit 0
         $null = & git -C $root -c user.name='Factory reliability test' -c user.email=factory-test@example.invalid merge worker-a 2>&1
         Assert-True ($LASTEXITCODE -ne 0) 'Rehearsal did not create an actual merge conflict.'
         $unmerged = @(& git -C $root ls-files --unmerged)
+        Assert-True ((Invoke-Gate $root 1).status -eq 'BLOCKED_OR_FAILED') 'Verifier accepted an unresolved integration conflict.'
         Assert-True ($unmerged.Count -gt 0) 'Merge did not leave unmerged index entries.'
         $before = Get-WorkSnapshot $root; $status = Invoke-Status $root 1
         Assert-True ($status.status -eq 'BLOCKED_OR_FAILED') 'Recovery did not prioritize unresolved Git conflicts.'

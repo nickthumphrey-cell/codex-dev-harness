@@ -60,7 +60,7 @@ still apply; checkpoint files support another session.
 
 ## Verify the factory
 
-Run from this directory with Git and PowerShell 7 available:
+Run on Windows from this directory with Git and PowerShell 7 available:
 
 ```powershell
 pwsh -NoProfile -File .factory/Verify.ps1 -Profile full
@@ -70,6 +70,9 @@ The suite exercises initialization and verification, then checks Git whitespace.
 New files must be included in Git's diff with `git add --intent-to-add -- <files>`.
 Reports are written incrementally to ignored `.factory/evidence/`. Commands have
 a default 120-second timeout each; the run budget remains workflow policy.
+Use native executables (node, git, pwsh -File); direct .cmd/.bat commands block.
+Commit final handoff/source changes before the final gate. Later edits or commits
+make its evidence stale; inspect it with the read-only status command.
 Inspect current evidence and recovery hints with:
 
 ```powershell
