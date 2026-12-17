@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "requiredChecks": [
+    {"id": "lint", "profiles": ["quick", "full"]},
+    {"id": "typecheck", "profiles": ["quick", "full"]},
+    {"id": "unit", "profiles": ["quick", "full"]},
+    {"id": "integration", "profiles": ["full"]},
+    {"id": "e2e", "profiles": ["full"]},
+    {"id": "build", "profiles": ["full"]}
+  ],
+  "acceptanceCriteria": [],
+  "exclusions": {}
+}

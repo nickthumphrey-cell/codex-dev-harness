@@ -14,11 +14,19 @@ task branch within a 60-minute run. You approve merges and further runs.
 | Setup from a clean checkout | Pending scaffold | Not run |
 | Run a local preview | Pending scaffold | Not run |
 | Quick checks | `pwsh -NoProfile -File .factory/Verify.ps1 -Profile quick` | Initially BLOCKED |
+| Evidence/recovery status | `pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1 -ProjectRoot .` | No current PASS |
 | Full regression gate | `pwsh -NoProfile -File .factory/Verify.ps1 -Profile full` | Initially BLOCKED |
 
-`.factory/checks.json` is the command registry. Replace pending entries with
+Before implementation, independent QA derives cases from the approved spec in
+`QA.md` without reading implementation, then executes them against the result.
+
+`.factory/checks.json` is the command registry; `.factory/requirements.json`
+preserves required IDs/profiles, acceptance mappings, and reviewed exclusions.
+Replace pending entries with
 verified executable/argument arrays when the stack is established. Read
-`TESTING.md` for each test layer. Check reports are local JSON files in ignored
+`TESTING.md` for each test layer. Each command has a default 120-second limit;
+interrupted or stale evidence is
+not passing. Check reports are incremental local JSON files in ignored
 `.factory/evidence/`; summarize the evidence in `TASK.md` and `REVIEW.md`.
 
 No source, dependencies, tests, scheduler, CI, or deployment has been installed.

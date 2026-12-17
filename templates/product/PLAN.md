@@ -11,6 +11,10 @@ Direction approval: pending. Current milestone: pending. Base commit: pending.
 Keep milestones reviewable. One may span several 60-minute runs; checkpoint
 at each run's end and wait for user direction to continue.
 
+Before implementation, independent QA derives acceptance, negative, boundary,
+and polish cases from the approved spec in `QA.md` without reading implementation.
+Record that QA revision and any unresolved specification questions here.
+
 ## Current milestone task graph
 
 | Task | Dependencies | Owned files / interfaces | Worker + worktree + branch | Acceptance / commands | Status |
@@ -27,6 +31,7 @@ in `.factory/tasks/<task-id>.md`. Use unique ports and data per worktree.
 - Milestone integration branch and base commit:
 - Ordered worker commits to integrate:
 - Full regression command and result on the combined branch:
+- Independent QA cases/execution in `QA.md`:
 - Fresh reviewer and blocking findings in `REVIEW.md`:
 - Preview path/URL and human feedback:
 - Human merge approval: pending.

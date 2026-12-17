@@ -45,7 +45,9 @@ See [the workflow](docs/WORKFLOW.md) for coordination and human gates.
 ```text
 Read AGENTS.md and the supplied specification. Prepare SPEC.md, PLAN.md, and
 TESTING.md. Batch the material questions and recommend sensible technical defaults.
-Propose one first milestone with measurable acceptance criteria and a test plan.
+Propose one first milestone with concrete acceptance and polish criteria. Before
+implementation, have independent QA derive cases from the approved spec without
+reading implementation; record these in QA.md and execute them afterward.
 Wait for my approval of the direction before implementing. Then use parallel
 agents where work is independent, with a separate worktree per writer. Code,
 check, review, and fix within a 60-minute run; stop on blockers. Provide a usable
@@ -66,7 +68,16 @@ pwsh -NoProfile -File .factory/Verify.ps1 -Profile full
 
 The suite exercises initialization and verification, then checks Git whitespace.
 New files must be included in Git's diff with `git add --intent-to-add -- <files>`.
-Reports are written to ignored `.factory/evidence/`. See [testing](docs/TESTING.md)
+Reports are written incrementally to ignored `.factory/evidence/`. Commands have
+a default 120-second timeout each; the run budget remains workflow policy.
+Inspect current evidence and recovery hints with:
+
+```powershell
+pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1 -ProjectRoot .
+```
+
+A current PASS applies to the configured checks and Git-visible state. Ignored
+files, dependencies, and environment contents are not content-hashed. See [testing](docs/TESTING.md)
 for regression policy, evidence rules, and the command registry format.
 
 ## Files
@@ -76,12 +87,19 @@ for regression policy, evidence rules, and the command registry format.
 | `AGENTS.md` | Short durable instructions for factory maintenance |
 | `TASK.md` | Current milestone, results, and resume action |
 | `docs/WORKFLOW.md` | Planning, parallel integration, and review gates |
-| `docs/TESTING.md` | Test layers, regression rules, and runner contract |
+| `docs/TESTING.md` | Test layers, required-check policy, evidence, and runner contract |
+| `docs/CI.md` | Opt-in hosted full gate and human merge controls |
 | `docs/DESIGN.md` | Codex capabilities, Fabro influence, and current limits |
-| `templates/product/` | Product spec, plan, handoff, test plan, review, agent guide |
+| `templates/product/` | Product spec, plan, independent QA, handoff, review, agent guide |
 | `scripts/Initialize-Product.ps1` | Non-overwriting initializer; creates Git, no commit |
-| `.factory/` | Verifier and executable check registry |
+| `.factory/` | Verifier, executable registry, required-check policy, local evidence |
+| `scripts/Get-FactoryStatus.ps1` | Read-only current evidence, Git, and recovery status |
 | `tests/` | Factory regression tests; no external test packages |
 
 No application, scheduler, or external service is provisioned. Product build
 and UI tests belong in each product repo.
+
+Copied product kits are independent snapshots. Adopt factory updates deliberately:
+review the diff, adapt product commands/policy, and rerun the gate. There is no
+automatic overwrite or update service. CI and remote required checks are
+[explicit opt-ins](docs/CI.md); no remote configuration is changed by this kit.

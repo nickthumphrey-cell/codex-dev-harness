@@ -3,7 +3,9 @@
 - Milestone / spec acceptance IDs:
 - Reviewed base..head commits and any uncommitted diff:
 - Reviewer (fresh read-only agent when available; otherwise label self-review):
-- Latest full regression report and exit code:
+- Latest full regression report, current status, and exit code:
+- Independent QA spec-derived cases and execution: `QA.md` (pending).
+- Policy/exclusion changes and human review reference: none / pending.
 
 ## Findings
 
@@ -18,7 +20,7 @@ explicit follow-ups rather than expanding the milestone indefinitely.
 ## Product quality evidence
 
 - Local preview command and URL/path:
-- Acceptance criteria verified (link each to tests or manual evidence):
+- Acceptance and polish IDs verified (link each to actual tests/manual evidence):
 - UI states/screenshots or CLI/API examples inspected:
 - Setup/run instructions checked from a clean checkout:
 - Security/privacy and dependency concerns relevant to this change:

@@ -1,58 +1,73 @@
 # Product testing plan
 
-Run commands from the product repository root. Product source/tests belong here,
-not in the software factory repository. Stack and commands remain pending.
+Run from the product repository root. Stack, source/test locations, and real
+commands remain pending. Product code belongs here, separate from the factory.
 
-## Command registry
-
-`.factory/checks.json` contains executable names, separate argument arrays,
-working directories, profiles, and readiness. Register all applicable automated
-checks. Every check belongs to `full`; fast checks also belong to `quick`.
-Use `pending` until configured. Use `not-applicable` only with a specific reason
-that the reviewer can assess. Neither status proves an executed test.
+## Commands, policy, and evidence
 
 - Quick: `pwsh -NoProfile -File .factory/Verify.ps1 -Profile quick`
-- Before review/merge: `pwsh -NoProfile -File .factory/Verify.ps1 -Profile full`
-- Evidence: ignored `.factory/evidence/*.json`; summarize results in `TASK.md`.
-- Commands must terminate themselves using framework timeouts where needed.
-  The verifier runs serially and records exit codes; it imposes no timeout.
+- Integrated gate: `pwsh -NoProfile -File .factory/Verify.ps1 -Profile full`
+- Current status: `pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1 -ProjectRoot .`
+- Evidence: ignored `.factory/evidence/<run-id>.json` and sibling run log folder.
 
-## Test layers and locations
+`.factory/checks.json` version 1 registers executable names, separate argument
+arrays, working directories, profiles, and readiness. All checks include `full`;
+fast checks also include `quick`. The initial six `pending` entries intentionally
+block. Register real commands at scaffolding; placeholder success is not evidence.
+Wrappers must propagate native failures. Commands run serially with a 120-second
+per-command limit by default (`-TimeoutSeconds`); a check's `timeoutSeconds` can
+override it from 1 through 3600. This is not a whole-agent watchdog.
 
-Choose framework conventions at scaffolding; record actual locations below.
+`.factory/requirements.json` version 1 preserves required IDs/profiles and maps
+acceptance IDs to check IDs. Its empty initial acceptance list awaits the approved
+spec. Every required ID must exist with its required profiles. A `not-applicable`
+check requires exactly the same specific reason in the registry's `reason` and
+policy's `exclusions` entry. Policy/exclusion changes need human review; the
+runner cannot prove approval. Record its reference in `REVIEW.md`.
 
-| Layer | Suggested location | What it proves | Profile |
+Reports are written before execution and after each check. A missing/pending
+check or invalid config blocks; nonzero exits fail; timeouts and interruption
+never pass. The status helper returns 0 only for a current PASS and reports stale
+Git-visible code/policy or interrupted runs. It does not resume or clean anything.
+Fingerprints cover Git-visible code/config/runner, not ignored files, installed
+dependencies, or environment contents. Rerun when relevant external state changes.
+
+## Layers and independent QA
+
+Choose native framework conventions at scaffolding and record real locations.
+
+| Layer | Location / command | What it proves | Profile |
 | --- | --- | --- | --- |
-| Lint/typecheck | Stack config | Static checks; not behavior tests | quick + full |
-| Unit | `tests/unit/` or colocated files | Rules, edge cases, invalid input | quick + full |
-| Integration | `tests/integration/` | API/storage boundaries and permissions | full |
-| End-to-end | `tests/e2e/` | Required journeys in a running app | full |
-| Build | Ignored stack build output | Production build completes | full |
-| Visual/accessibility | Screenshots + `REVIEW.md` | Usability and presentation | manual + automated |
+| Lint/typecheck | Pending | Static checks, not behavior | quick + full |
+| Unit | Pending | Rules, boundaries, invalid input | quick + full |
+| Integration | Pending | Storage/API boundaries and permissions | full |
+| End-to-end | Pending | Required journeys in the running product | full |
+| Build | Pending | Production build completes | full |
+| Manual/visual/accessibility | `QA.md`, `REVIEW.md` | Observed usability/polish | explicit evidence |
+
+Before implementation, independent QA derives cases from the approved spec in
+`QA.md` without reading implementation. Cover normal, negative, boundary, and
+polish behavior. Label coordinator-derived cases if independence is unavailable.
+After implementation, execute cases, inspect coverage, and record observations.
+A fresh read-only reviewer challenges the complete diff and test gaps separately.
 
 ## Regression and isolation
 
-- For meaningful bugs: reproduce with a focused failing test, fix, run that test
-  and affected checks, then full checks on the final integrated state. If
-  reproduction is impractical, explain why and give evidence.
-- Tests trace to `SPEC.md` IDs and challenge behavior, not mirror implementation.
-  Never drop assertions to get green.
-- Control clocks/randomness and fixtures. Use disposable local databases and stub
-  external services unless a real integration is expressly required. No production
-  credentials or customer data.
-- Each worktree needs separate dependencies, environment, ports, storage, and
-  build output. Worktrees do not isolate network ports or external services.
-- Record baseline failures and flaky tests. A rerun is diagnostic evidence, not
-  permission to hide failures. Quarantine requires a reason and follow-up; the
-  product cannot claim an unqualified passing gate.
-- First scaffold must prove clean-checkout setup, a local preview, a working
-  build, and at least one real behavior test. Add CI using the same full command
-  when a remote/CI provider is explicitly adopted.
+For bugs, reproduce with a focused failing regression test when feasible, fix,
+rerun that test and affected checks, then full checks on final integrated code.
+Explain impractical reproductions. Trace tests to spec IDs; do not mirror code
+or drop assertions to get green. Baseline failures and flaky results stay visible;
+reruns do not erase them. Quarantine needs a reason and follow-up and prevents an
+unqualified passing claim.
 
-## Manual acceptance
+Use deterministic clocks/randomness, disposable data, and isolated external
+service fixtures. No production data/credentials. Each worktree needs separate
+dependencies, environment, ports, storage, and outputs. Confirm service identity
+before resolving a port conflict; never kill an unknown listener or stale PID.
 
-For UI products, inspect the main journey, empty/loading/error states, narrow and
-wide layouts, keyboard navigation, focus, contrast, and helpful copy. Record
-screenshots and issues in `REVIEW.md`. For a CLI/service, substitute help text,
-errors, examples, API behavior, and operational setup. Build success or coverage
-alone does not prove polish.
+First scaffold proves clean setup, preview, build, and a real behavior test.
+Before review, full regression must pass after the last integrated fix; map each
+acceptance criterion to automated or manual evidence. Inspect the spec's polish
+states on supported platforms, including keyboard/focus or corresponding CLI/API
+behavior. Build success or coverage alone does not prove polish. CI and remote
+required checks remain an opt-in product decision; none is installed initially.
