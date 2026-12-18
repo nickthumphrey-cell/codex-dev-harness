@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "acceptanceCriteria": [
+    {
+      "checks": [
+        "reliability-regressions"
+      ],
+      "id": "REL-01"
+    }
+  ],
+  "requiredChecks": [
+    {
+      "profiles": [
+        "quick",
+        "full"
+      ],
+      "id": "factory-regressions"
+    },
+    {
+      "profiles": [
+        "full"
+      ],
+      "id": "reliability-regressions"
+    },
+    {
+      "profiles": [
+        "quick",
+        "full"
+      ],
+      "id": "whitespace-unstaged"
+    },
+    {
+      "profiles": [
+        "quick",
+        "full"
+      ],
+      "id": "whitespace-staged"
+    }
+  ],
+  "exclusions": {}
+}

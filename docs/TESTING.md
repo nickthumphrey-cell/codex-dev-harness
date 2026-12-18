@@ -1,34 +1,35 @@
 # Verification and regression policy
 
-## Where tests run
+## Run the gate
 
-Factory scripts/tests live here and run locally on Windows with PowerShell 7 and
-Git. Every generated product gets its own verifier, registry, and testing plan.
-Run product tests from that product's worktree. Use its native framework conventions
-for source and tests. No universal framework choice is imposed on different builds.
-
-The factory's regression suite is dependency-free:
+Factory scripts and tests currently run on Windows with PowerShell 7 and Git; no test package,
+product framework, or model API is required. Generated products run their own
+commands from their own worktree. The factory gate proves factory behavior only.
 
 ```powershell
 pwsh -NoProfile -File tests/factory.tests.ps1
 pwsh -NoProfile -File .factory/Verify.ps1 -Profile full
+pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1 -ProjectRoot .
 ```
 
-The tests create disposable product repos in the OS temporary directory, exercise
-the initializer and real child-process checks, and remove only their own verified
-temporary path. They do not modify the user's products, commit, or use a model API.
-Git whitespace checks exclude untracked files: mark intended new files with
-`git add --intent-to-add -- <files>` before reviewing/checking the full diff.
+`quick` supports development; `full` is the integrated milestone gate. The verifier
+also accepts `-ProjectRoot <path>` and `-TimeoutSeconds <seconds>` (default 120,
+per command). Check entries may override the timeout with `timeoutSeconds` from
+1 through 3600. Use realistic framework timeouts as well. A command deadline is
+not a deadline for the whole Codex run, and no scheduler restarts an agent.
 
-## Runner contract
+The regression suite uses disposable product repos under the OS temporary
+folder, exercises real child processes, and removes only its verified temporary
+paths. It does not modify products, commit, or call a model API. Before whitespace
+checks, include intended new files with `git add --intent-to-add -- <files>`;
+Git diff checks otherwise omit untracked files.
 
-`.factory/checks.json` is trusted executable configuration. Review changes to it
-like code. It is not a sandbox and should never contain credentials. Each entry
-has a unique `id`, `profiles` containing `full` (and optionally `quick`), and a
-`status`: `ready`, `pending`, or `not-applicable`.
+## Commands and required coverage
 
-Example entry after choosing a stack; this is illustrative, not a verified
-product command:
+`.factory/checks.json` version 1 is trusted executable configuration, not a
+sandbox. Review it like code; keep secrets out. Each unique check ID has profiles
+including `full` (and optionally `quick`) and status `ready`, `pending`, or
+`not-applicable`. A ready command uses an executable and separate argument array:
 
 ```json
 {
@@ -37,51 +38,108 @@ product command:
   "status": "ready",
   "command": "pwsh",
   "args": ["-NoProfile", "-File", "scripts/Test-Unit.ps1"],
-  "workingDirectory": "."
+  "workingDirectory": ".",
+  "timeoutSeconds": 180
 }
 ```
 
-The executable and arguments are separate; shell strings are not evaluated by
-the runner. Use an executable such as `pwsh`, `python`, or your package manager.
-If a wrapper script calls native tools, it must propagate their nonzero exit
-codes. A wrapper that swallows failures can defeat any outer gate.
+Shell strings are not evaluated. Wrapper scripts must propagate child exit codes;
+a wrapper that prints success or swallows failures can defeat the gate.
 
-Checks run serially. A nonzero exit is FAIL; a missing command/directory or pending
-check is BLOCKED. Malformed configuration blocks the suite. A not-applicable entry
-requires a reason, and an entirely nonexecuting suite cannot pass. All selected
-checks are attempted so one report can describe multiple issues. Process output,
-exit codes, timing, and status go to `.factory/evidence/<run-id>.json`; the overall
-process exits 1 for failure/blockage and 0 for a passing executable suite.
+`.factory/requirements.json` version 1 declares required IDs and profiles,
+acceptance-to-check mappings, and justified exclusions. For example:
 
-The runner has no process timeout or agent-spawning logic. Use framework timeouts
-for tests and interrupt a hung process; the 60-minute budget is a workflow policy.
-It checks configured entries, not whether someone removed a required category;
-the reviewer must compare the registry and evidence against the spec/test plan.
+```json
+{
+  "version": 1,
+  "requiredChecks": [{"id": "unit", "profiles": ["quick", "full"]}],
+  "acceptanceCriteria": [{"id": "AC-01", "checks": ["unit"]}],
+  "exclusions": {}
+}
+```
 
-## Product quality gates
+Every required ID must exist in the command registry and include its policy
+profiles. Acceptance check references must resolve. A `not-applicable` check
+needs the same specific reason in its registry `reason` and the policy's
+`exclusions` entry. Removing a check, narrowing its profiles, or changing policy
+cannot silently substitute for executing it. Policy changes need human review;
+the files and scripts cannot prove that approval occurred. Keep the approval
+reference in the handoff/review. The initial product policy names six pending
+categories and has no acceptance mappings until the spec is approved.
 
-At scaffolding, implement exact clean-setup, preview, lint/typecheck, unit,
-integration, end-to-end, and build commands as relevant. Record versions and
-locations in the product `AGENTS.md`, README, and `TESTING.md`. Pending entries
-must become executed checks or justified exclusions; do not use placeholder
-commands that merely print success.
+## Results and their limits
 
-During coding, run fast and affected tests. For bug fixes, add a meaningful test
-that fails with the defect and passes with the fix when feasible. Include negative
-cases, permissions, failure states, and boundaries according to the feature's risk.
-Use isolated deterministic fixtures rather than live customer data or unreliable
-external services. Record pre-existing failures separately.
+Checks run serially. Nonzero exits fail; missing commands/directories, pending
+checks, and invalid configuration block. A command exceeding its limit is
+`TIMED_OUT`. An entirely nonexecuting suite cannot pass. All selected checks are
+attempted when configuration permits. Reports use these per-check states:
+`RUNNING`, `PASS`, `FAIL`, `BLOCKED`, `TIMED_OUT`, `INTERRUPTED`, and
+`NOT_APPLICABLE`. Overall states are `RUNNING`, `PASS`, `BLOCKED_OR_FAILED`,
+`INTERRUPTED`, or `STALE`.
 
-Before milestone approval, run full regression on the integrated code after the
-last fix. Link acceptance IDs to evidence. Do not hide flakiness with reruns,
-remove assertions to pass, or treat coverage percentage as a substitute for
-behavior. Fresh review should challenge both the code and the tests.
+The runner writes `.factory/evidence/<run-id>.json` with `RUNNING` before executing
+checks and replaces it atomically after each check. Separate stdout/stderr logs
+live under `.factory/evidence/<run-id>/`. Evidence includes timing, exit codes,
+Git commit/branch/dirty state, basic tool versions, and a fingerprint of Git-visible
+code, configuration, and runner files. Differences between the start and end fingerprints block it. Ignored
+files, installed dependencies, and environment contents are not content-hashed;
+current evidence is useful evidence, not a reproducibility or security guarantee.
 
-Polish needs observed user experience: inspect the main journey and error/empty/
-loading states, layouts, keyboard/focus, readable text, and setup instructions.
-For non-UI products, inspect examples, help, error reporting, and operational
-behavior. Capture findings/screenshots or CLI examples in `REVIEW.md`.
+Verifier exit 0 means a passing executable suite; failures/blockage exit 1.
+`Get-FactoryStatus.ps1 -ProjectRoot <path> [-ReportPath <path>]` emits JSON and
+returns 0 only for a current `PASS`. It compares the report to current files,
+reports stale code/policy as `STALE`, and treats a dead owner's `RUNNING` report as
+interrupted without rewriting that evidence. It also reports Git/worktrees,
+dirty state, task handoffs, and suggested next actions. Read those hints against
+actual state before acting. It does not resume, merge, remove files, or kill PIDs.
 
-Once a remote and CI provider are chosen, run the same full command on clean CI
-checkouts. Add branch protection and required checks then. None is configured by
-this local-only starter, and a local script cannot enforce a human merge gate.
+On parent death the check worker attempts to stop its own command tree and record
+interruption. Lost power or forced termination can leave incomplete evidence;
+this fails closed and never proves success. Recover using
+[the interrupted-run procedure](WORKFLOW.md#recover-an-interrupted-run).
+
+## Independent quality evidence
+
+Before implementation, a QA agent reads the approved spec and derives acceptance,
+negative, boundary, and polish cases without reading the implementation. Record
+these in the product `QA.md`; label coordinator-derived cases if an independent
+agent is unavailable. This prevents implementation choices from silently defining
+what counts as correct. After implementation, QA runs those cases, challenges the
+tests and omissions, and records findings. Fresh code review is complementary.
+
+Scaffolding must prove clean-checkout setup, a local preview, a build, and a real
+behavior test. Configure exact lint/typecheck, unit, integration, end-to-end, and
+build commands as applicable. Pending entries must become executed checks or
+reviewed exclusions, never placeholder success commands.
+
+For bugs, reproduce with a meaningful failing regression test when feasible,
+then fix and verify. Include negative inputs, permissions, failure states, and
+boundaries according to risk. Use isolated deterministic fixtures rather than
+customer data or unreliable external services. Report baseline failures and
+flakiness; reruns do not erase them. Do not weaken assertions or use coverage
+percentage as a substitute for behavior.
+
+Before approval, run the full gate after the last integrated fix and map every
+acceptance ID to automated or explicit manual evidence. For UI polish inspect
+normal/empty/loading/error states, narrow and wide layouts, keyboard/focus,
+readable copy, and accessibility expectations from the spec. CLI/services use
+help, examples, errors, and operational behavior. Record observed evidence and
+remaining limitations in `REVIEW.md`. See [opt-in CI](CI.md) for clean hosted runs
+and human merge controls; neither is configured by this local starter.
+
+### Windows command containment
+
+Each command wrapper waits at a startup barrier until assigned to a Windows Job
+Object with kill-on-close. Timeout, verifier interruption, worker death, and normal
+completion close the job so descendants cannot be intentionally left behind.
+A check that leaves output streams open may fail or time out; start previews
+separately. If containment cannot be established, the command blocks. Other OSes
+are not supported by this worker yet. Use native executables such as node, git,
+or pwsh -File; direct .cmd/.bat commands block because Windows batch quoting can
+silently change empty or quoted arguments. Package-manager script wrappers must
+be explicit, reviewed programs. Native arguments use .NET ArgumentList.
+
+Full output stays in log files. Reports/console include only the last16KiB per
+stream. Fingerprints describe Git-visible state at the start/end, not an immutable
+snapshot: a transient edit restored before the final capture may escape detection.
+Use an unchanged worktree during verification; this is not a tamper-proof sandbox.

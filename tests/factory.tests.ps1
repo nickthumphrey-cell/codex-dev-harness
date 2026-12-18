@@ -24,6 +24,9 @@ function Test-Case([string]$Name, [scriptblock]$Body) {
     }
 }
 function Set-Checks([object[]]$Checks) {
+    $policy = @{ version = 1; requiredChecks = @($Checks | ForEach-Object { @{ id = $_.id; profiles = $_.profiles } }); acceptanceCriteria = @(); exclusions = @{} }
+    foreach ($entry in $Checks) { if ($entry.status -eq 'not-applicable') { $policy.exclusions[$entry.id] = $entry.reason } }
+    $policy | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $product '.factory/requirements.json') -Encoding utf8NoBOM
     @{ version = 1; checks = @($Checks) } | ConvertTo-Json -Depth 10 |
         Set-Content -LiteralPath (Join-Path $product '.factory/checks.json') -Encoding utf8NoBOM
 }
@@ -167,11 +170,10 @@ exit $Code
     Test-Case 'relative executables resolve inside the configured working directory' {
         $tools = Join-Path $product 'tools'
         New-Item -ItemType Directory -Path $tools | Out-Null
-        "@echo off`r`necho relative-probe-ok`r`nexit /b 0`r`n" |
-            Set-Content -LiteralPath (Join-Path $tools 'relative-probe.cmd') -Encoding ascii
-        Set-Checks @(@{ id = 'relative'; profiles = @('full'); status = 'ready'; command = '.\relative-probe.cmd'; args = @(); workingDirectory = 'tools' })
+        Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32/where.exe') -Destination (Join-Path $tools 'relative-probe.exe')
+        Set-Checks @(@{ id = 'relative'; profiles = @('full'); status = 'ready'; command = '.\relative-probe.exe'; args = @('pwsh'); workingDirectory = 'tools' })
         $report = Invoke-Gate 0
-        Assert-True ($report.checks[0].output -contains 'relative-probe-ok') 'Relative executable did not run.'
+        Assert-True (($report.checks[0].output -join ' ') -match 'pwsh') 'Relative executable did not run.'
     }
     Test-Case 'factory full gate detects whitespace defects after staging' {
         $registry = Get-Content -Raw -LiteralPath (Join-Path $factoryRoot '.factory/checks.json') | ConvertFrom-Json

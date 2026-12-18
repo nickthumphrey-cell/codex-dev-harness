@@ -1,39 +1,49 @@
 # Product working agreement
 
-- Read `SPEC.md`, `PLAN.md`, `TASK.md`, and `TESTING.md` before editing. These
-  describe the product; do not inherit assumptions from another product repository.
-- Source/test locations, stack, setup, and run commands are pending. Record exact
-  verified locations and commands here when scaffolding is complete.
-- PowerShell 7 verifier: `pwsh -NoProfile -File .factory/Verify.ps1 -Profile full`.
-  Use `quick` during development. The initial pending checks intentionally block.
-- Get approval of product direction before implementation. Once approved, choose
-  routine implementation details autonomously; ask only for material decisions.
-- One approved milestone per run, up to 60 minutes. Use `/goal` for long tasks
-  when available. Record start time, remaining budget, and evidence in `TASK.md`.
-  This budget is policy, not a process watchdog. Stop at blockers/time.
+- Read `SPEC.md`, `PLAN.md`, `TASK.md`, `TESTING.md`, and `QA.md` before editing.
+  Source locations, stack, setup, and commands are pending; record verified values
+  here at scaffolding. Do not inherit another product's assumptions.
+- Get approval of product direction before implementation. Record concrete
+  acceptance/polish criteria and the approval reference. Routine decisions inside
+  that direction need no new gate; ask for material product decisions.
+- Before implementation, an independent QA agent derives cases from the approved
+  spec without reading implementation. Record cases in `QA.md`, then execute them
+  against the result. Label coordinator-derived cases if independence is unavailable.
+- One milestone per run, up to 60 minutes; use `/goal` when available for longer
+  work. Record start/deadline, remaining budget, and stop reason in `TASK.md`.
+  This budget is policy, not a whole-agent watchdog. Stop on blockers/time.
 - Inspect Git status, preserve user edits, and use a task branch or worktree.
-  Local commits may checkpoint your intended changes. No merge into `main`, push,
+  Local commits may checkpoint intended files. No merge into `main`, push,
   deployment, spending, or external messages without user authorization.
-- Delegate independent tasks to subagents when available. Each parallel writer
-  needs its own worktree/branch, explicit owned files, dependencies, and acceptance
-  tests. Never switch branches in a checkout used by another agent. Shared-checkout
-  subagents should be read-only. Use serial work if safe isolation is unavailable.
-- The coordinator owns `PLAN.md` and integration. Workers use separate handoff
-  files under `.factory/tasks/<task-id>.md`. Integrate serially into the milestone
-  branch and test the combined result before presenting it for human merge review.
-- Loop: implement, run quick/relevant checks, request a fresh read-only review,
-  fix actionable findings, and rerun affected checks. Run full regression checks
-  after integration and after the last fix. Stop when acceptance criteria pass and
-  no blocking review finding remains. Backlog unrelated improvements.
-- Treat unknown/missing checks as blocked. Register exact executable/argument
-  arrays in `.factory/checks.json`; never mask failures, silently remove checks,
-  or weaken assertions. Mark not-applicable only with a real reason.
-- Bug fixes need meaningful regression tests: reproduce first when feasible, fix,
-  then verify. Use deterministic fixtures and isolated data; no production data.
-- UI products require a preview and inspection of normal, empty, loading, error,
-  narrow-screen, keyboard, and focus states as relevant. Record evidence in
-  `REVIEW.md`; automated tests alone do not prove polish.
-- Before ending, the coordinator updates `TASK.md` and `REVIEW.md` with results,
-  evidence paths, risks, changed files, and one precise next action. Resume from
-  recorded Git state and check for new user edits. Workers update only their own
-  handoff file, not the coordinator's root records. Do not restart blindly.
+- Delegate independent work when available. Each parallel writer needs a separate
+  worktree/branch, owned files/interfaces, dependencies, and acceptance/checks.
+  Shared-checkout subagents must be read-only. Serialize if isolation is unavailable.
+  Never switch branches in another worker's checkout. Give each worktree separate
+  ports, data, environment, dependencies, and build outputs.
+- The coordinator owns `PLAN.md`, root `TASK.md`, `REVIEW.md`, and integration.
+  Workers edit only owned files and `.factory/tasks/<task-id>.md`. Record owner,
+  worktree/branch, base/result commits, checks/exits, service PIDs/ports, and next
+  action in each handoff. Integrate serially and verify the combined branch.
+- Loop: implement, check, fresh read-only review of complete diff and test gaps,
+  fix, recheck. Full gate after the final integrated fix:
+  `pwsh -NoProfile -File .factory/Verify.ps1 -Profile full` (PowerShell 7).
+  Use `quick` during development. Pending/missing checks block completion.
+- Review `.factory/checks.json` like executable code. Preserve required IDs and
+  profiles in `.factory/requirements.json`; acceptance mappings follow the spec.
+  Exclusions need matching specific reasons in both files and human policy review.
+  Do not mask failures, silently remove checks, or weaken assertions to pass.
+- Bugs need meaningful regression tests: reproduce first when feasible, fix,
+  verify. Use deterministic fixtures and isolated data, never production data.
+- Execute QA cases and inspect the approved normal/empty/loading/error states,
+  layouts, keyboard/focus, copy, or corresponding CLI/service behavior. Record
+  observations in `REVIEW.md`; tests/builds alone do not prove polish.
+- At every stop, update handoffs with commands/results, local evidence paths,
+  risks, blockers, Git state, and one precise next action. Do not call blocked,
+  interrupted, or stale evidence passing.
+- On interruption, run `scripts/Get-FactoryStatus.ps1 -ProjectRoot .`, inspect Git,
+  worktrees, handoffs, and active workers/services before resuming. Preserve edits;
+  do not auto-reset, clean, merge, delete worktrees, or kill recorded PIDs. Confirm
+  process identity and service ownership for port conflicts; choose a free port
+  when ownership is unclear. Reconcile state, then rerun checks after resuming.
+- Factory kit updates are deliberate adaptations, never automatic overwrites.
+  Keep product-specific commands and reviewed policy when adopting improvements.
