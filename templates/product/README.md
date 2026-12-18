@@ -36,3 +36,13 @@ Do not treat a second branch name in the same folder as an isolated workspace.
 
 This starter was copied from the local software factory. Updates are explicit;
 it does not automatically pull new factory instructions into an existing product.
+`.factory/source.json` records the factory source commit and dirty flag at
+generation, or unavailable/null values for exports without their own Git revision.
+Keep it as provenance; review and adapt factory differences before an upgrade.
+A dirty source commit alone does not reproduce the copied kit.
+
+For concise status, use `pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1
+-Format Summary` (on one line). Add `-CheckRemote` for a bounded live upstream
+query; otherwise comparisons are explicitly cached. The helper never fetches or
+changes refs. Unknown/missing/unreachable remote states do not imply sync. Its
+exit code describes the local gate only; JSON remains the default for automation.

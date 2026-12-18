@@ -1,53 +1,54 @@
-# Current factory handoff
+# Kit provenance and status milestone
 
-## Milestone
+Started 2026-12-18 21:43 UTC; deadline 22:43 UTC (60-minute budget).
+User authorized provenance, concise/live status, setup branch rename to master,
+and remote synchronization. CI explanation only; no workflow or merge authorized.
+About 45 minutes remain at handoff preparation; checks and sync are reserved.
+Base fdbff0e on feat/recoverable-verification; clean at start. Implementation is
+on codex/kit-provenance-status. Coordinator owns writes; QA/review are read-only.
 
-Reliability and recovery implementation on feat/recoverable-verification.
-Started2026-12-17 15:00:25 UTC; deadline16:00 UTC, one bounded local milestone.
-Implementation, independent review, and fresh-context recovery rehearsal complete.
-This handoff is prepared before the final gate to avoid invalidating its identity.
-Final pass/fail is authoritative in the current report, not a manually edited flag:
+## Acceptance and result
 
-pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1 -ProjectRoot .
+- AC1: .factory/source.json records factory HEAD and dirty state; exported kits
+  explicitly lack revision/dirty identity, including inside unrelated repos.
+- AC2: JSON default and gate exit preserved; -Format Summary and -CheckRemote
+  provide concise/cached/live status. Queries have a deadline, never fetch, and
+  report missing/unreachable/unknown states explicitly. Tests exercise read-only
+  files/evidence/refs/config/index and real local-remote graph states.
+- AC3: local chore/factory-setup renamed master (93a617f). Push feature history,
+  preserving master as the original base. Remote default-branch rename remains
+  blocked on GitHub sign-in; SSH Git access alone cannot change the default name.
 
-If no currentPASS is present, inspect its reason/logs and rerun the full gate.
-No user code or reading-list application was overwritten. No push, deployment,
-merge to main, scheduler, or remote branch rules were configured.
+## Verification and review
 
-## Changes and commands
+- pwsh -NoProfile -File tests/factory.tests.ps1: 21 passed, exit 0.
+- pwsh -NoProfile -File tests/reliability.tests.ps1: expanded 18-case suite passed,
+  exit 0. The final gate repeats it with the last URL-classification assertions.
+- git diff --check: exit 0.
+- Independent QA /root/kit_status_qa derived cases before implementation and then
+  executed read-only interface/argument probes; no blocking findings.
+- Fresh reviewer /root/kit_status_review found deadline/custom-SSH/URL handling
+  issues, now fixed with regression coverage; final re-review has no blockers.
+- Initial sandboxed temporary-Git tests failed on access restrictions. Scoped
+  execution passed; failures were not masked or treated as product regressions.
+- Git ref rename was initially rejected by automatic review due to a syntax
+  misunderstanding. Read-only git branch -h confirmed old/new name arguments;
+  explicit --move retry succeeded without touching the current task branch.
 
-- Engine: .factory/Verify.ps1, Engine.psm1, Run-Check.ps1.
-- Required policy: .factory/requirements.json; commands: .factory/checks.json.
-- Recovery: scripts/Get-FactoryStatus.ps1; initializer copies the entire runtime.
-- Original regressions: pwsh -NoProfile -File tests/factory.tests.ps1.
-- Reliability: pwsh -NoProfile -File tests/reliability.tests.ps1.
-- Final gate: pwsh -NoProfile -File .factory/Verify.ps1 -Profile full.
-- Documentation/templates: observable acceptance, independent QA, recovery, and
-  opt-in CI; details and limitations in reports/reliability-recovery.md.
+Details and limitations: reports/kit-provenance-status.md. No services started.
+Original worker worktrees remain unchanged. No factory policy/exclusions changed.
+The expanded reliability suite has a 600-second registry budget (formerly 300);
+individual query timeout checks and coverage requirements are unchanged.
 
-## Evidence and review
+## Final gate and next action
 
-- Original suite:19passed against refactored engine in standalone run.
-- Independent reliability suite:15passed in standalone run; final full gate repeats
-  both after the last cleanup/schema/conflict safety changes.
-- Fresh read-only reviewer: /root/reliability_review. Runtime findings addressed;
-  final review includes the small subsequent hardening/test-safety changes.
-- Fresh-context agent: /root/fresh_recovery. Recovered workerB from repo handoff,
-  reproduced failure, fixed only owned files, committed8b73b2f, preserved12 unrelated
-  file hashes. Coordinator integrated and passed combined recovery fixture gate.
-- Evidence under ignored .factory/evidence/, including recovery-rehearsal.json and
-  recovery-full-report.json. Failed test fixtures are retained under OS temp.
-- Worktrees for docs/tests and the recovery fixture remain attached for inspection.
-- Windows worker Job Objects bound child processes; whole-agent60-minute limit
-  remains policy. Batch files block. Ignored dependencies/environment are not hashed.
+This handoff is committed before the final gate. The current result is authoritative:
 
-## Final-gate discipline and next action
+pwsh -NoProfile -File .factory/Verify.ps1 -Profile full
+pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1 -Format Summary -CheckRemote
 
-Finish/commit source, tests, and handoff before the final verification. Any later
-edit, staging change, or commit makes prior evidenceSTALE. Keep final output/run
-notes in ignored evidence; use the read-only status helper to verify identity.
-
-Exact next action: the user reviews this feature branch and current gate result.
-Then refine the hub specification and select a first measurable product milestone.
-Existing product kits receive reviewed updates deliberately. No automatic new run,
-merge, push, deployment, or remote configuration is authorized by completion.
+Keep later run output in ignored .factory/evidence/; do not edit source to add the
+final report name. Push codex/kit-provenance-status and feat/recoverable-verification
+using explicit refs, then compare live tips. Complete the authenticated GitHub
+rename from chore/factory-setup to master and update local master's upstream.
+No merge, CI enablement, deployment, or automatic continuation is authorized.

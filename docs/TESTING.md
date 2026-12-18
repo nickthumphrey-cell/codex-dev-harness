@@ -93,6 +93,30 @@ interrupted without rewriting that evidence. It also reports Git/worktrees,
 dirty state, task handoffs, and suggested next actions. Read those hints against
 actual state before acting. It does not resume, merge, remove files, or kill PIDs.
 
+`-Format Summary` prints gate, branch/commit, dirty state, upstream comparison,
+evidence path, and next action; JSON remains the default. Upstream comparison is
+`cached` unless `-CheckRemote` requests a live `git ls-remote` query. Live queries
+are noninteractive and bounded by `-RemoteTimeoutSeconds` (default 15, range
+1..120). They never fetch or write tracking refs. If a remote tip is absent from
+the local object database, counts are null and comparison is `UNKNOWN`; fetch
+separately when desired. Equal tips are `SYNCED`; known graphs report `AHEAD`,
+`BEHIND`, or `DIVERGED` with counts. Missing upstream/tracking refs, detached HEAD,
+missing branches, timeout, and unreachable remotes have explicit states.
+SSH queries with custom `GIT_SSH`, `GIT_SSH_COMMAND`, or `core.sshCommand` settings
+report `UNSUPPORTED_TRANSPORT` rather than risk a credential prompt or override
+the configured transport. The default SSH query uses OpenSSH batch mode.
+Remote status is separate from the gate: even an unreachable remote can accompany a
+current PASS and exit 0. Consumers must inspect `git.remote.status` to assess sync.
+
+Initialization writes `.factory/source.json` schema version 1 with `sourceState`
+(`git` or `unavailable`), `sourceCommit`, and `sourceDirty`. Commit and dirty state
+are null for an export without its own committed Git root. Dirty includes staged,
+unstaged, and untracked nonignored files; ignored files and transient copy-time
+changes are outside this provenance guarantee. Generate from an unchanged clean
+checkout when a reproducible source revision matters. Regression tests exercise
+clean/dirty and exported/enclosing-repository cases, plus local bare remotes for
+cached/live comparisons without relying on GitHub availability.
+
 On parent death the check worker attempts to stop its own command tree and record
 interruption. Lost power or forced termination can leave incomplete evidence;
 this fails closed and never proves success. Recover using
