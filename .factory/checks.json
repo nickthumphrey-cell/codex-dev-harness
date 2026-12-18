@@ -59,7 +59,7 @@
         "tests/reliability.tests.ps1"
       ],
       "status": "ready",
-      "timeoutSeconds": 300
+      "timeoutSeconds": 600
     }
   ]
 }

@@ -116,9 +116,10 @@ function Invoke-Gate([string]$Root, [int]$ExpectedExit = 0, [int]$TimeoutSeconds
     $null = Complete-Process (Start-Gate $Root $TimeoutSeconds $Profile) $ExpectedExit
     return Read-Report $Root
 }
-function Invoke-Status([string]$Root, [int]$ExpectedExit, [string]$ReportPath = '') {
+function Invoke-Status([string]$Root, [int]$ExpectedExit, [string]$ReportPath = '', [string[]]$ExtraArguments = @()) {
     $arguments = @('-NoProfile', '-File', (Join-Path $Root 'scripts/Get-FactoryStatus.ps1'), '-ProjectRoot', $Root)
     if ($ReportPath) { $arguments += @('-ReportPath', $ReportPath) }
+    $arguments += $ExtraArguments
     $output = Complete-Process (Start-Pwsh $Root $arguments) $ExpectedExit
     try { return $output | ConvertFrom-Json } catch { throw "Status CLI did not return JSON only: $output" }
 }
@@ -144,6 +145,99 @@ function Register-Descendant([string]$Path) {
 
 try {
     $null = New-Item -ItemType Directory -Path $testRoot
+    Test-Case 'summary preserves gate semantics and explains missing or malformed evidence' {
+        $root = New-Fixture 'summary status'
+        $arguments = @('-NoProfile', '-File', (Join-Path $root 'scripts/Get-FactoryStatus.ps1'), '-ProjectRoot', $root, '-Format', 'Summary')
+        $summary = Complete-Process (Start-Pwsh $root $arguments) 1
+        Assert-True ($summary -match 'Gate: BLOCKED_OR_FAILED' -and $summary -match 'Remote \(cached\): NO_UPSTREAM') 'Summary omitted blocked gate or no upstream.'
+        $null = Invoke-Gate $root
+        $summary = Complete-Process (Start-Pwsh $root $arguments) 0
+        Assert-True ($summary -match 'Gate: PASS' -and $summary -match 'dirty: False' -and $summary -match 'Git: main @ [a-f0-9]{40}') 'Summary omitted actual Git/gate state.'
+        Add-Content (Join-Path $root 'source.txt') 'changed'
+        $summary = Complete-Process (Start-Pwsh $root $arguments) 1
+        Assert-True ($summary -match 'Gate: STALE' -and $summary -match 'dirty: True') 'Summary hid stale/dirty state.'
+        $broken = Join-Path $root '.factory/evidence/broken.json'; '{invalid' | Set-Content $broken
+        $summary = Complete-Process (Start-Pwsh $root ($arguments + @('-ReportPath', $broken))) 1
+        Assert-True ($summary -match 'Gate: BLOCKED_OR_FAILED' -and $summary -match 'Reason:') 'Malformed evidence reason missing.'
+    }
+    Test-Case 'live and cached upstream comparison is read-only and handles graph and access states honestly' {
+        $root = New-Fixture 'remote status'
+        Assert-True ((Invoke-Status $root 1).git.remote.status -eq 'NO_UPSTREAM') 'JSON did not report missing upstream.'
+        $remote = Join-Path $testRoot 'bare remote with spaces.git'
+        $null = Invoke-Git $testRoot @('init', '--bare', $remote)
+        $null = Invoke-Git $root @('remote', 'add', 'origin', $remote)
+        $null = Invoke-Git $root @('push', '-u', 'origin', 'main')
+        $null = Invoke-Gate $root
+        function Assert-Remote([string]$Expected, [int]$GateExit = 1, [switch]$Cached, $Ahead = $null, $Behind = $null) {
+            $before = Get-WorkSnapshot $root
+            $gitBefore = @(Invoke-Git $root @('show-ref')) + @(Invoke-Git $root @('config', '--local', '--list')) + @(Invoke-Git $root @('status', '--porcelain=v1'))
+            $indexBefore = (Get-FileHash (Join-Path $root '.git/index')).Hash
+            $options = if ($Cached) { @() } else { @('-CheckRemote', '-RemoteTimeoutSeconds', '3') }
+            $status = Invoke-Status $root $GateExit -ExtraArguments $options
+            Assert-True ((Get-FileHash (Join-Path $root '.git/index')).Hash -ceq $indexBefore) 'Status changed the Git index.'
+            Assert-True ($status.git.remote.status -eq $Expected) "Expected $Expected, got $($status.git.remote | ConvertTo-Json -Compress)"
+            Assert-True ($status.git.remote.source -eq $(if ($Cached) { 'cached' } else { 'live' })) 'Comparison freshness mislabeled.'
+            Assert-True ($status.git.remote.ahead -eq $Ahead -and $status.git.remote.behind -eq $Behind) 'Wrong ahead/behind counts.'
+            $gitAfter = @(Invoke-Git $root @('show-ref')) + @(Invoke-Git $root @('config', '--local', '--list')) + @(Invoke-Git $root @('status', '--porcelain=v1'))
+            Assert-True (($gitBefore -join "`n") -ceq ($gitAfter -join "`n")) 'Status changed refs/config/index-visible state.'
+            Assert-True ((Get-WorkSnapshot $root) -ceq $before) 'Status changed files/evidence.'
+        }
+        Assert-Remote SYNCED 0 -Ahead 0 -Behind 0
+        Assert-Remote SYNCED 0 -Cached -Ahead 0 -Behind 0
+        $null = Invoke-Git $root @('remote', 'set-url', 'origin', (Join-Path $testRoot 'missing.git'))
+        Assert-Remote SYNCED 0 -Cached -Ahead 0 -Behind 0
+        Assert-Remote UNREACHABLE 0
+        $null = Invoke-Git $root @('remote', 'set-url', 'origin', $remote)
+        Add-Content (Join-Path $root 'source.txt') 'local change'; Commit-Fixture $root 'local ahead'
+        Assert-Remote AHEAD -Ahead 1 -Behind 0
+        $other = Join-Path $testRoot 'other clone'
+        $null = Invoke-Git $testRoot @('clone', '--branch', 'main', $remote, $other)
+        'other change' | Set-Content (Join-Path $other 'other.txt'); Commit-Fixture $other 'remote ahead'
+        $null = Invoke-Git $other @('push', 'origin', 'main')
+        Assert-Remote UNKNOWN
+        Assert-Remote AHEAD -Cached -Ahead 1 -Behind 0
+        $null = Invoke-Git $root @('fetch', 'origin')
+        Assert-Remote DIVERGED -Ahead 1 -Behind 1
+        $null = Invoke-Git $root @('switch', '-c', 'behind', 'origin/main~1')
+        $null = Invoke-Git $root @('branch', '--set-upstream-to=origin/main')
+        Assert-Remote BEHIND -Ahead 0 -Behind 1
+        $null = Invoke-Git $root @('config', 'branch.behind.merge', 'refs/heads/absent')
+        Assert-Remote BRANCH_MISSING
+        Assert-Remote TRACKING_REF_MISSING -Cached
+        $null = Invoke-Git $root @('remote', 'set-url', 'origin', 'git@example.invalid:fixture/repo.git')
+        $null = Invoke-Git $root @('config', 'core.sshCommand', 'ssh -i custom-key')
+        Assert-Remote UNSUPPORTED_TRANSPORT
+        $null = Invoke-Git $root @('config', 'branch.behind.merge', 'refs/heads/main')
+        $null = Invoke-Git $root @('remote', 'set-url', 'origin', ([Uri]$remote).AbsoluteUri)
+        Assert-Remote BEHIND -Ahead 0 -Behind 1
+        $null = Invoke-Git $root @('remote', 'set-url', 'origin', 'https://127.0.0.1:1/fixture.git')
+        Assert-Remote UNREACHABLE
+        $null = Invoke-Git $root @('switch', '--detach', 'HEAD')
+        Assert-Remote DETACHED
+    }
+    Test-Case 'live upstream query has a deadline and stops its helper tree' {
+        $root = New-Fixture 'remote deadline'
+        $remote = Join-Path $testRoot 'slow bare remote.git'
+        $null = Invoke-Git $testRoot @('init', '--bare', $remote)
+        $null = Invoke-Git $root @('remote', 'add', 'origin', $remote)
+        $null = Invoke-Git $root @('push', '-u', 'origin', 'main')
+        $helper = Join-Path $root '.factory/evidence/slow-helper.ps1'
+        $null = New-Item -ItemType Directory -Path (Split-Path $helper) -Force
+        @'
+@{ pid=$PID; startedAtUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $PSScriptRoot 'slow-helper.pid')
+Start-Sleep -Seconds 30
+'@ | Set-Content $helper
+        $uploadPack = "'" + $pwsh.Replace('\', '/') + "' -NoProfile -File '" + $helper.Replace('\', '/') + "'"
+        $null = Invoke-Git $root @('config', 'remote.origin.uploadpack', $uploadPack)
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $status = Invoke-Status $root 1 -ExtraArguments @('-CheckRemote', '-RemoteTimeoutSeconds', '2')
+        Assert-True ($status.git.remote.status -eq 'TIMED_OUT' -and $timer.Elapsed.TotalSeconds -lt 10) 'Live query did not respect its deadline.'
+        $identity = Get-Content -Raw (Join-Path (Split-Path $helper) 'slow-helper.pid') | ConvertFrom-Json
+        $child = Get-Process -Id $identity.pid -ErrorAction SilentlyContinue
+        if ($child -and $child.StartTime.ToUniversalTime().Ticks -ne ([DateTime]$identity.startedAtUtc).ToUniversalTime().Ticks) { $child = $null }
+        if ($child) { $owned.Add([pscustomobject]@{ Process = $child; StartedAt = $child.StartTime.ToUniversalTime() }) }
+        Assert-True ($null -eq $child -or $child.HasExited) 'Timed-out remote query left its helper alive.'
+    }
     Test-Case 'per-check watchdog times out a real sleeper and still attempts the next check' {
         $root = New-Fixture 'check timeout'
         "Write-Output 'sleep-start'; Start-Sleep -Seconds 30" | Set-Content -LiteralPath (Join-Path $root 'sleep.ps1')

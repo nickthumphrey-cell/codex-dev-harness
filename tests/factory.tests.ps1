@@ -69,6 +69,66 @@ try {
         Assert-True ($LASTEXITCODE -ne 0) 'Existing destination was accepted.'
         Assert-True ((Get-Content -Raw -LiteralPath $readme) -ceq $before) 'Existing content changed.'
     }
+    Test-Case 'initializer records factory source revision and dirty state' {
+        $source = Get-Content -Raw -LiteralPath (Join-Path $product '.factory/source.json') | ConvertFrom-Json
+        $expectedHead = & git -C $factoryRoot rev-parse HEAD
+        $expectedChanges = @(& git -C $factoryRoot status --porcelain=v1 --untracked-files=all)
+        Assert-True ($source.version -eq 1 -and $source.sourceState -eq 'git') 'Missing versioned Git provenance.'
+        Assert-True ($source.sourceCommit -ceq $expectedHead) 'Factory revision was not recorded.'
+        Assert-True ($source.sourceDirty -eq ($expectedChanges.Count -gt 0)) 'Factory dirty state was not recorded honestly.'
+        $remotes = @(& git -C $product remote)
+        Assert-True ($remotes.Count -eq 0) 'Generated product must not track the factory remote.'
+    }
+    Test-Case 'exported factory does not borrow an enclosing repository revision' {
+        $container = Join-Path $testRoot 'unrelated parent'
+        $export = Join-Path $container 'factory export'
+        New-Item -ItemType Directory -Path $export -Force | Out-Null
+        foreach ($directory in @('scripts', 'templates')) {
+            Copy-Item -LiteralPath (Join-Path $factoryRoot $directory) -Destination $export -Recurse
+        }
+        New-Item -ItemType Directory -Path (Join-Path $export '.factory') | Out-Null
+        foreach ($file in @('Verify.ps1', 'Run-Check.ps1', 'Engine.psm1')) {
+            Copy-Item -LiteralPath (Join-Path $factoryRoot ".factory/$file") -Destination (Join-Path $export '.factory')
+        }
+        foreach ($underParent in @($false, $true)) {
+            if ($underParent) {
+                $null = & git -C $container init -b main 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) 'Could not initialize enclosing fixture.'
+                $null = & git -C $container -c user.name=Test -c user.email=test@example.invalid commit --allow-empty -m parent 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) 'Could not commit enclosing fixture.'
+            }
+            $destination = Join-Path $testRoot "export product $underParent"
+            $output = @(& $pwsh -NoProfile -File (Join-Path $export 'scripts/Initialize-Product.ps1') -Destination $destination 2>&1)
+            Assert-True ($LASTEXITCODE -eq 0) ($output -join ' ')
+            $source = Get-Content -Raw -LiteralPath (Join-Path $destination '.factory/source.json') | ConvertFrom-Json
+            Assert-True ($source.sourceState -eq 'unavailable' -and $null -eq $source.sourceCommit -and $null -eq $source.sourceDirty) 'Export fabricated Git provenance.'
+        }
+        $null = & git -C $export init -b main 2>&1
+        Assert-True ($LASTEXITCODE -eq 0) 'Could not initialize source fixture.'
+        $null = & git -C $export add --all 2>&1
+        Assert-True ($LASTEXITCODE -eq 0) 'Could not stage source fixture.'
+        $null = & git -C $export -c user.name=Test -c user.email=test@example.invalid commit -m source 2>&1
+        Assert-True ($LASTEXITCODE -eq 0) 'Could not commit source fixture.'
+        $expectedHead = & git -C $export rev-parse HEAD
+        foreach ($state in @('clean', 'untracked', 'staged', 'unstaged')) {
+            if ($state -eq 'untracked') { 'new file' | Set-Content (Join-Path $export 'note.txt') }
+            if ($state -eq 'staged') {
+                $null = & git -C $export add note.txt 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) 'Could not stage source change.'
+            }
+            if ($state -eq 'unstaged') {
+                $null = & git -C $export -c user.name=Test -c user.email=test@example.invalid commit -m note 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) 'Could not commit note.'
+                $expectedHead = & git -C $export rev-parse HEAD
+                Add-Content (Join-Path $export 'note.txt') 'edit'
+            }
+            $destination = Join-Path $testRoot "source $state"
+            $output = @(& $pwsh -NoProfile -File (Join-Path $export 'scripts/Initialize-Product.ps1') -Destination $destination 2>&1)
+            Assert-True ($LASTEXITCODE -eq 0) ($output -join ' ')
+            $source = Get-Content -Raw (Join-Path $destination '.factory/source.json') | ConvertFrom-Json
+            Assert-True ($source.sourceCommit -ceq $expectedHead -and $source.sourceDirty -eq ($state -ne 'clean')) "Incorrect $state source provenance."
+        }
+    }
     Test-Case 'initializer rejects destinations nested inside the factory' {
         # Test a copied factory so a broken guard cannot pollute the real repo.
         # Keep the target outside its template tree to avoid recursive copying.

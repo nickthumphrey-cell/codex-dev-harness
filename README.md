@@ -79,6 +79,13 @@ Inspect current evidence and recovery hints with:
 pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1 -ProjectRoot .
 ```
 
+For a concise view, add `-Format Summary`. Add `-CheckRemote` to query the
+configured upstream live (15-second deadline; override with
+`-RemoteTimeoutSeconds 1..120`). Without it, remote comparisons use cached
+tracking refs and are labeled `cached`. No upstream, missing branches, failed
+queries, and unavailable ancestry are explicit; the helper never fetches or
+changes refs. Its exit code still describes the verification gate, not sync.
+
 A current PASS applies to the configured checks and Git-visible state. Ignored
 files, dependencies, and environment contents are not content-hashed. See [testing](docs/TESTING.md)
 for regression policy, evidence rules, and the command registry format.
@@ -106,3 +113,10 @@ Copied product kits are independent snapshots. Adopt factory updates deliberatel
 review the diff, adapt product commands/policy, and rerun the gate. There is no
 automatic overwrite or update service. CI and remote required checks are
 [explicit opt-ins](docs/CI.md); no remote configuration is changed by this kit.
+
+New kits include `.factory/source.json` with a schema version, factory source
+commit, and dirty flag. A dirty source means the commit alone cannot reproduce
+the kit. Exports without their own Git checkout record unavailable/null source
+identity, including exports inside an unrelated repository. Keep this file in
+the product's history as its initial provenance; compare the recorded factory
+revision with a proposed upgrade and review/adapt changes before updating it.
