@@ -98,7 +98,7 @@ for regression policy, evidence rules, and the command registry format.
 | `TASK.md` | Current milestone, results, and resume action |
 | `docs/WORKFLOW.md` | Planning, parallel integration, and review gates |
 | `docs/TESTING.md` | Test layers, required-check policy, evidence, and runner contract |
-| `docs/CI.md` | Opt-in hosted full gate and human merge controls |
+| `docs/CI.md` | Hosted factory gate, evidence, and merge controls |
 | `docs/DESIGN.md` | Codex capabilities, Fabro influence, and current limits |
 | `templates/product/` | Product spec, plan, independent QA, handoff, review, agent guide |
 | `scripts/Initialize-Product.ps1` | Non-overwriting initializer; creates Git, no commit |
@@ -111,8 +111,9 @@ and UI tests belong in each product repo.
 
 Copied product kits are independent snapshots. Adopt factory updates deliberately:
 review the diff, adapt product commands/policy, and rerun the gate. There is no
-automatic overwrite or update service. CI and remote required checks are
-[explicit opt-ins](docs/CI.md); no remote configuration is changed by this kit.
+automatic overwrite or update service. This factory has an authorized
+[hosted full-gate workflow](docs/CI.md). Generated products still adopt CI and
+remote required checks explicitly; the initializer changes no remote settings.
 
 New kits include `.factory/source.json` with a schema version, factory source
 commit, and dirty flag. A dirty source means the commit alone cannot reproduce

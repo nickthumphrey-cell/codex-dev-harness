@@ -1,0 +1,37 @@
+name: Verify
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    name: Factory full gate
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Run full verification
+        shell: pwsh
+        run: pwsh -NoProfile -File .factory/Verify.ps1 -Profile full
+
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verification-evidence
+          path: .factory/evidence/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

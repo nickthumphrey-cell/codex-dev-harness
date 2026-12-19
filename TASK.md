@@ -1,54 +1,65 @@
-# Kit provenance and status milestone
+# Hosted CI and safe cleanup milestone
 
-Started 2026-12-18 21:43 UTC; deadline 22:43 UTC (60-minute budget).
-User authorized provenance, concise/live status, setup branch rename to master,
-and remote synchronization. CI explanation only; no workflow or merge authorized.
-About 45 minutes remain at handoff preparation; checks and sync are reserved.
-Base fdbff0e on feat/recoverable-verification; clean at start. Implementation is
-on codex/kit-provenance-status. Coordinator owns writes; QA/review are read-only.
+Started 2026-12-19 00:52 UTC (2026-12-18 16:52 Pacific); deadline 01:52 UTC.
+One 60-minute milestone. User authorized updating master, safe branch/worktree
+cleanup, setting up the recommended hosted CI, observing it pass, then requiring
+the successful check. Work started clean on master at 56dfbe2 tracking origin/master.
+Implementation branch: codex/hosted-ci; coordinator owns all writes.
 
-## Acceptance and result
+## Acceptance and current state
 
-- AC1: .factory/source.json records factory HEAD and dirty state; exported kits
-  explicitly lack revision/dirty identity, including inside unrelated repos.
-- AC2: JSON default and gate exit preserved; -Format Summary and -CheckRemote
-  provide concise/cached/live status. Queries have a deadline, never fetch, and
-  report missing/unreachable/unknown states explicitly. Tests exercise read-only
-  files/evidence/refs/config/index and real local-remote graph states.
-- AC3: local chore/factory-setup renamed master (93a617f). Push feature history,
-  preserving master as the original base. Remote default-branch rename remains
-  blocked on GitHub sign-in; SSH Git access alone cannot change the default name.
+- AC1: local master updated by git fetch --prune origin and git pull --ff-only
+  (already current). Previous feature branches were already deleted by the user
+  locally/remotely. Only the two retired worker worktrees remained.
+- AC2: inspected both workers: no tracked/untracked/ignored changes, no reparse
+  points, and no other process using either path. Documentation patch-equivalent;
+  original tests integrated with reviewed report-selection refinement and later
+  hardening. Archived all 48 files (25 docs, 23 tests), checked every archive-entry
+  SHA256, and verified a complete Git bundle before removing the clean worktrees
+  with git worktree remove (no force). Removed their superseded worker branches.
+  Recovery: .factory/evidence/cleanup-20261219T0052/ includes both ZIP archives,
+  per-file manifests, archive-verification.json, and retired-worker-branches.bundle.
+  Other product repositories/worktrees and prior evidence remain untouched.
+- AC3: add .github/workflows/verify.yml: master push, pull request, and manual
+  triggers; Windows, 25-minute job, exact Factory full gate name, immutable action
+  pins, read-only token, full verifier, hidden evidence upload even after failure,
+  seven-day retention. No test or required-policy exclusions are changed.
+- AC4: require the exact check on master only after actual successful hosted
+  execution. Preserve existing remote rules and avoid a solo-reviewer lockout.
+  Authentication is currently absent in the in-app browser; public runs can be
+  inspected without it, but modifying remote protection may require user sign-in.
 
-## Verification and review
+## QA, review, and validation
 
-- pwsh -NoProfile -File tests/factory.tests.ps1: 21 passed, exit 0.
-- pwsh -NoProfile -File tests/reliability.tests.ps1: expanded 18-case suite passed,
-  exit 0. The final gate repeats it with the last URL-classification assertions.
-- git diff --check: exit 0.
-- Independent QA /root/kit_status_qa derived cases before implementation and then
-  executed read-only interface/argument probes; no blocking findings.
-- Fresh reviewer /root/kit_status_review found deadline/custom-SSH/URL handling
-  issues, now fixed with regression coverage; final re-review has no blockers.
-- Initial sandboxed temporary-Git tests failed on access restrictions. Scoped
-  execution passed; failures were not masked or treated as product regressions.
-- Git ref rename was initially rejected by automatic review due to a syntax
-  misunderstanding. Read-only git branch -h confirmed old/new name arguments;
-  explicit --move retry succeeded without touching the current task branch.
+Independent QA /root/hosted_ci_qa derived QA-01..QA-10 before implementation:
+safe cleanup and recovery, workflow triggers/permissions/deadlines, failure-path
+evidence, real hosted results, protection ordering, and final clean synchronized
+state. It independently rechecked all 48 ZIP-entry hashes and the Git bundle,
+and passed static workflow QA. Fresh reviewer /root/hosted_ci_review reviewed the
+complete milestone diff with no blocking findings. Python/PyYAML BaseLoader
+parsed the YAML and checked triggers, immutable pins, permission, full command,
+job deadline, hidden failure-path evidence and retention: PASS, exit 0.
+git diff --check: PASS, exit 0. Actual local/hosted gate results remain authoritative
+in evidence; review prose is not test evidence. About 50 minutes remain before
+the run deadline at handoff preparation, reserved for execution and remote setup.
 
-Details and limitations: reports/kit-provenance-status.md. No services started.
-Original worker worktrees remain unchanged. No factory policy/exclusions changed.
-The expanded reliability suite has a 600-second registry budget (formerly 300);
-individual query timeout checks and coverage requirements are unchanged.
+Commands completed: git fetch --prune origin (0), git pull --ff-only (0, current),
+worker Git status/ignored inventories (clean), git bundle create/verify (0), both
+file archive verifications (48/48), git worktree remove (0 for both), and branch
+cleanup (0). Official actions/checkout and actions/upload-artifact v7 tags were
+resolved live to immutable SHAs. No services were started or killed.
 
-## Final gate and next action
+## Final-gate discipline and next action
 
-This handoff is committed before the final gate. The current result is authoritative:
+Prepare/review/commit all intended files, fast-forward master with the authorized
+workflow, then run pwsh -NoProfile -File .factory/Verify.ps1 -Profile full on the
+final identity. Push master, observe actual GitHub job and artifact, then apply
+and re-read the required check on master. Do not require an unproven check.
+Do not change source/staging/commits after final verification just to record the
+report name: keep later run details and protection observations in ignored
+.factory/evidence/. Use the read-only status helper for final gate/sync identity.
 
-pwsh -NoProfile -File .factory/Verify.ps1 -Profile full
-pwsh -NoProfile -File scripts/Get-FactoryStatus.ps1 -Format Summary -CheckRemote
-
-Keep later run output in ignored .factory/evidence/; do not edit source to add the
-final report name. Push codex/kit-provenance-status and feat/recoverable-verification
-using explicit refs, then compare live tips. Complete the authenticated GitHub
-rename from chore/factory-setup to master and update local master's upstream.
-No merge, CI enablement, deployment, or automatic continuation is authorized.
+If authentication blocks settings, retain the prepared verified workflow and
+completed cleanup, hand off GitHub sign-in, and explicitly leave AC4 pending.
+Never report remote enforcement from documentation alone. No deployment, paid
+plan upgrade, or spending-limit increase is authorized.

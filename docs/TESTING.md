@@ -149,7 +149,8 @@ normal/empty/loading/error states, narrow and wide layouts, keyboard/focus,
 readable copy, and accessibility expectations from the spec. CLI/services use
 help, examples, errors, and operational behavior. Record observed evidence and
 remaining limitations in `REVIEW.md`. See [opt-in CI](CI.md) for clean hosted runs
-and human merge controls; neither is configured by this local starter.
+and human merge controls. This factory runs its own hosted gate; generated
+products must adopt their own CI and remote rules explicitly.
 
 ### Windows command containment
 
